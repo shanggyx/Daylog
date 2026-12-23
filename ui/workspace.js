@@ -63,13 +63,13 @@ document.addEventListener('submit',async e=>{
   if(fields.newPassword!==fields.repeat)return notify('两次输入的新密码不同')
   if(switching)return
   switching=true
-  form.querySelector('button').disabled=true
+  form.querySelector('button[type=submit]').disabled=true
   try{
     sessionInfo=await call('updateProfile',fields)
     accountButton()
     await render();modal.close();notify('账户已更新')
   }catch(e){fail(e)}
-  finally{switching=false;form.querySelector('button').disabled=false}
+  finally{switching=false;form.querySelector('button[type=submit]').disabled=false}
 })
 window.daylog.onProgress(p=>{
   const progress=$('#moveProgress')

@@ -29,6 +29,11 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry})=>{
     throw Error(expression+' '+await js('document.body.innerText'))
   }
   await until('document.querySelector(".locked #credentials[data-method=register]")')
+  assert.equal(await js('document.querySelectorAll("#credentials .reveal").length'),2)
+  await js('document.querySelector(".reveal").click()')
+  assert.ok(await js('document.querySelector("[name=password]").type==="text"&&document.querySelector("[name=repeat]").type==="password"'))
+  await js('document.querySelector(".reveal").click()')
+  assert.ok(await js('document.querySelector("[name=password]").type==="password"'))
   await capture('register')
   const offer={version:'99.0.1',bytes:1024,source:'GitHub Releases'}
   wc.send('daylog-update',{offer,checkedAt:Date.now()})
@@ -541,7 +546,10 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry})=>{
   await js('document.querySelector("[name=code]").value='+JSON.stringify(recovery))
   await submit('修改后','Meadow!Stream946')
   await until('document.querySelector("#credentials[data-method=login]")')
-  await js('document.querySelector("[name=remember]").click()')
+  assert.ok(await js('document.querySelector("[name=remember]").checked'))
+  await click('fingerHelp')
+  await until('document.querySelector("dialog[open]")?.textContent.includes("绑定指纹")')
+  await click('dismiss')
   assert.equal(await js('document.querySelector("[name=days]").value'),'30')
   await until('!document.querySelector("#toast").textContent')
   await capture('remember-login')
@@ -591,6 +599,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry})=>{
   await click('logout')
   await waitReload('document.querySelector(".locked #credentials")')
   accounts.now=Date.now
+  await js('document.querySelector("[name=remember]").click()')
   await submit('修改后','Meadow!Stream946')
   await waitReload('document.querySelector(".hero")&&!sessionInfo.saved')
   const speechFile=path.join(dir,'voice-test.wav')

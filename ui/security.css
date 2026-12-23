@@ -40,9 +40,33 @@ dialog.connect-dialog{width:min(468px,90vw);padding:24px;border-radius:18px}
 .remember-time .sub{margin:7px 0 0}
 #rememberConfig{display:grid;gap:14px;margin-top:16px}
 #rememberConfig .sub,#rememberConfig .message{margin:0}
-#rememberConfig input[type=password]{display:block;width:100%;margin-top:6px}
+#rememberConfig .password-field{margin-top:6px}
+#rememberConfig .protected-field{display:block;width:100%;margin:0}
 .saved-login small{font-size:11px;color:var(--muted)}
 .saved-login span{text-align:left}
 .session-ended{align-items:center;justify-content:center}
 
 .finger-login{width:100%;margin:8px 0 0;color:var(--mark)}
+
+.password-field{display:block;position:relative;min-width:0}
+.password-field .protected-field,#credentials .password-field input{width:100%;padding-right:42px}
+.protected-field::-ms-reveal{display:none}
+.password-field .reveal,#credentials .password-field .reveal{position:absolute;right:4px;top:50%;transform:translateY(-50%);height:32px;width:32px;padding:0;margin:0;color:var(--muted)}
+.password-field .reveal:hover,.password-field .reveal[aria-pressed=true]{background:var(--soft);color:var(--orange)}
+.auto-choice{display:flex;align-items:center;gap:8px}
+.auto-choice input{accent-color:var(--orange)}
+.finger-login small{color:var(--muted)}
+.locked main{align-items:safe center;overflow-y:auto}
+.locked .login-card{align-self:safe center}
+.locked .sunset{height:82px}
+.locked .login-fields{padding:18px 28px}
+.locked #credentials{gap:11px;padding-top:14px}
+.locked .remember-time{padding:6px 12px;margin-top:6px}
+.locked .login-fields>.sub{margin-top:12px}
+@media(max-height:780px){
+  .locked main{padding:8px}
+  .locked .sunset{height:52px}
+  .locked .login-fields{padding:12px 24px}
+  .locked #credentials{gap:7px;padding-top:8px}
+  .locked .login-fields>.sub{display:none}
+}

@@ -327,3 +327,62 @@ test('browsing source counts never loads old archives, browser sync exposes only
   assert.equal((await send('query',{all:true})).total,1)
   await worker.terminate()
 })
+
+test('normal reopen restores only the last workspace once without extending the deadline',async t=>{
+  const {a,root,call}=setup(t)
+  let now=Date.now()
+  a.now=()=>now
+  await call('register',{...credentials,remember:true})
+  const b=new Accounts(root,a.safe,a.now)
+  t.after(()=>{if(b.db.isOpen)b.db.close()})
+  const second=await call('register',{name:'beta',password:'Mango!window7281',remember:true,days:3})
+  assert.equal(await b.restoreOnOpen(),false)
+  a.saveForReopen()
+  now+=86400000
+  assert.equal(await b.restoreOnOpen(),true)
+  assert.equal(b.status().name,'beta')
+  assert.equal(b.status().expires,second.expires)
+  await b.dispatch('logout',null,b.generation,null,async()=>{})
+  b.saveForReopen()
+  assert.equal(await b.restoreOnOpen(),false)
+  assert.equal(b.status().remembered.length,2)
+  await b.dispatch('useSaved',{name:'beta'},b.generation,null,async()=>{})
+  assert.equal(b.status().expires,second.expires+86400000)
+  b.saveForReopen()
+  b.db.close()
+  now+=3*86400000
+  const c=new Accounts(root,a.safe,a.now)
+  try{
+    assert.equal(await c.restoreOnOpen(),false)
+    assert.equal(c.status().locked,true)
+    assert.equal(c.status().remembered[0].name,'alice')
+  }finally{c.db.close()}
+})
+
+test('reopen fails closed on opt-out, update, invalid ticket, revocation and password change',async t=>{
+  const {a,root,call}=setup(t)
+  await call('register',credentials)
+  const b=new Accounts(root,a.safe)
+  try{
+    a.saveForReopen()
+    assert.equal(await b.restoreOnOpen(),false)
+    await call('setRemember',{...credentials,days:2,automatic:false})
+    a.saveForReopen()
+    assert.equal(await b.restoreOnOpen(),false)
+    await call('setRemember',{...credentials,days:2,automatic:true})
+    a.saveForReopen()
+    assert.equal(await b.restoreOnOpen(false),false)
+    assert.equal(await b.restoreOnOpen(),false)
+    a.saveForReopen()
+    a.db.exec('UPDATE reopen SET token=randomblob(32)')
+    assert.equal(await b.restoreOnOpen(),false)
+    a.saveForReopen()
+    await call('forgetPassword')
+    assert.equal(await b.restoreOnOpen(),false)
+    await call('setRemember',{...credentials,days:2})
+    a.saveForReopen()
+    await call('updateProfile',{...credentials,newPassword:'Windy!meadow034'})
+    assert.equal(await b.restoreOnOpen(),false)
+    assert.equal(b.status().locked,true)
+  }finally{b.db.close()}
+})

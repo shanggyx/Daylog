@@ -1,4 +1,28 @@
 'use strict'
+function passwordControls(){
+  for(const input of document.querySelectorAll('input[type=password]:not(.protected-field)')){
+    const box=document.createElement('span'),button=document.createElement('button')
+    box.className='password-field'
+    input.classList.add('protected-field')
+    input.before(box)
+    box.append(input,button)
+    button.type='button'
+    button.className='reveal'
+    const subject=input.id==='secret'?'密钥':'密码'
+    function reveal(visible){
+      input.type=visible?'text':'password'
+      button.title=(visible?'隐藏':'显示')+subject
+      button.setAttribute('aria-label',button.title)
+      button.setAttribute('aria-pressed',String(visible))
+      button.innerHTML=icon(visible?'eye-off':'eye')
+    }
+    reveal(false)
+    button.addEventListener('click',()=>{reveal(input.type==='password');lucide.createIcons()})
+    input.form?.addEventListener('submit',()=>{
+      if(input.type==='text'){reveal(false);lucide.createIcons()}
+    },true)
+  }
+}
 function strengthBar(){
   return '<div class="strength" aria-live="polite"><i></i><i></i><i></i><small>至少 12 位，混合大小写、数字、符号中的三类</small></div>'
 }
@@ -13,8 +37,8 @@ document.addEventListener('input',e=>{
 function expiryDate(ts){
   return new Date(ts).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
 }
-function durationField(days=30,disabled=false){
-  return '<label class="duration">有效期<input name="days" type="number" min="1" max="365" step="1" '+(disabled?'disabled':'')+' required value="'+days+'">天</label><p class="sub">1–365 天。每次快捷登录成功后重新计时。</p>'
+function durationField(days=30){
+  return '<label class="duration">有效期<input name="days" type="number" min="1" max="365" step="1" required value="'+days+'">天</label>'
 }
 document.addEventListener('change',e=>{
   if(e.target.name!=='remember')return
@@ -43,13 +67,14 @@ function scheduleSavedRefresh(){
 }
 function rememberSetting(){
   const saved=sessionInfo.saved
-  return item('记住密码',saved?'有效期 '+sessionInfo.days+' 天 · 快捷登录自动续期 · '+expiryDate(sessionInfo.expires)+' 到期':sessionInfo.expires?'未记住密码 · 当前会话到 '+expiryDate(sessionInfo.expires):'未开启 · 可在此设备上使用限时快捷登录',
+  return item('记住密码',saved?'有效期 '+sessionInfo.days+' 天 · '+(sessionInfo.automatic?'重开自动登录':'重开手动登录')+' · '+expiryDate(sessionInfo.expires)+' 到期':sessionInfo.expires?'未记住密码 · 当前会话到 '+expiryDate(sessionInfo.expires):'未开启 · 可在此设备上使用限时快捷登录',
     '<div class="flex">'+(saved?btn('forgetPassword','清除凭据','link danger'):'')+btn('rememberSettings',saved?'调整有效期':'开启','outline')+'</div>')
 }
 function rememberDialog(){
   dialog('记住密码','<form id="rememberConfig">'+durationField(sessionInfo.days||30)+
+    '<label class="auto-choice"><input name="automatic" type="checkbox" '+(sessionInfo.automatic?'checked':'')+'>正常关闭后自动登录</label>'+
     '<label>当前密码<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>'+
-    '<p class="sub">此 Windows 用户可在有效期内直接登录。到期后需重新输入密码。</p>'+
+    '<p class="sub">有效期 1–365 天。自动登录不续期，快捷登录和指纹验证会重新计时。共用设备请清除凭据。</p>'+
     '<div class="message" role="alert"></div><button type="submit" class="primary">验证并保存</button></form>')
   modal.classList.add('compact')
 }
@@ -57,11 +82,11 @@ document.addEventListener('submit',async e=>{
   const form=e.target
   if(form.id!=='rememberConfig')return
   e.preventDefault()
-  const button=form.querySelector('button')
+  const button=form.querySelector('button[type=submit]')
   if(button.disabled)return
   button.disabled=true
   try{
-    sessionInfo=await call('setRemember',{password:form.elements.password.value,days:Number(form.elements.days.value)})
+    sessionInfo=await call('setRemember',{password:form.elements.password.value,days:Number(form.elements.days.value),automatic:form.elements.automatic.checked})
     form.reset()
     modal.close()
     await render()
@@ -86,8 +111,8 @@ document.addEventListener('submit',async e=>{
   if(e.target.id!=='recovery')return
   e.preventDefault()
   const f=e.target
-  if(f.querySelector('button').disabled)return
-  f.querySelector('button').disabled=true
+  if(f.querySelector('button[type=submit]').disabled)return
+  f.querySelector('button[type=submit]').disabled=true
   try{
     const {code,...status}=await call('recoveryCode',{password:f.elements.password.value})
     sessionInfo=status
@@ -95,7 +120,7 @@ document.addEventListener('submit',async e=>{
     dialog('请单独保存恢复码','<p class="muted">此码只显示一次。任何拥有它的人都能重置密码并读取此账户，请保存在安全的离线位置。</p><div class="recovery-code">'+esc(code)+'</div>',btn('dismiss','我已保存','primary'))
     modal.classList.remove('compact')
   }catch(err){fail(err)}
-  finally{f.querySelector('button').disabled=false}
+  finally{f.querySelector('button[type=submit]').disabled=false}
 })
 function confirmConnection(r,id){
   const web=['edge','chrome'].includes(id)
@@ -122,7 +147,8 @@ function fingerprintSetting(){
     sessionInfo.fingerprint?btn('removeFingerprint','解除绑定','outline'):btn('bindFinger',icon('fingerprint')+'绑定指纹','outline'))
 }
 function fingerprintLogins(){
-  return (sessionInfo.fingerprints||[]).map(name=>btn('fingerprintLogin',icon('fingerprint')+esc(name)+' · 指纹登录','outline finger-login',name)).join('')
+  if(!sessionInfo.fingerprints?.length)return btn('fingerHelp',icon('fingerprint')+'指纹登录'+grow+'<small>如何绑定</small>'+icon('chevron-right'),'outline finger-login')
+  return sessionInfo.fingerprints.map(name=>btn('fingerprintLogin',icon('fingerprint')+esc(name)+' · 指纹登录','outline finger-login',name)).join('')
 }
 function fingerprintDialog(){
   dialog('绑定 Windows 指纹','<form id="fingerConfig"><p class="muted">此 Windows 用户录入的任一指纹都能登录「'+esc(sessionInfo.name)+'」。仅在个人设备上启用。拾光不保存指纹图像。</p>'+
@@ -137,11 +163,11 @@ document.addEventListener('submit',async e=>{
   e.preventDefault()
   if(switching)return
   switching=true
-  form.querySelector('button').disabled=true
+  form.querySelector('button[type=submit]').disabled=true
   form.querySelector('.message').textContent='请将手指放在指纹识别器上…'
   try{
     sessionInfo=await call('setFingerprint',{password:form.elements.password.value})
     form.reset();modal.close();await render();notify('已绑定本机指纹')
   }catch(err){form.querySelector('.message').textContent=err.message}
-  finally{switching=false;form.querySelector('button').disabled=false}
+  finally{switching=false;form.querySelector('button[type=submit]').disabled=false}
 })

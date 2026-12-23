@@ -23,8 +23,8 @@ function accountForm(create,names){
     ${create?strengthBar():''}
     ${create?'<label>确认密码<input name="repeat" type="password" autocomplete="new-password" required maxlength="128" placeholder="再次输入密码"></label>':''}
     <div class="remember-option">
-      <label class="remember-choice"><input type="checkbox" name="remember">记住密码<span>仅限当前 Windows 用户</span></label>
-      <div class="remember-time" hidden>${durationField(30,true)}</div>
+      <label class="remember-choice"><input type="checkbox" name="remember" checked>记住密码<span>重开自动登录可在账户设置中调整</span></label>
+      <div class="remember-time">${durationField(30)}</div>
     </div>
     <div class="message" role="alert"></div>
     <button type="submit" class="primary">${additional?'创建并切换账户':create?'创建账户并登录':names?'验证并切换':'登录'}${icon('arrow-right')}</button>
@@ -47,6 +47,7 @@ async function openSwitch(){
 function openAccount(){
   if(!sessionInfo.name)return openRegistration()
   dialog('本机账户',`<div class="user-card"><span class="avatar">${esc(Array.from(sessionInfo.name)[0].toUpperCase())}</span><div class="grow"><h2 class="clip">${esc(sessionInfo.name)}</h2><div class="sub">数据保存在这台电脑上</div></div></div>
+    ${sessionInfo.fingerprint?'':btn('bindFinger',icon('fingerprint')+'绑定指纹'+grow+icon('chevron-right'),'account-row')}
     ${btn('switchUser',icon('users')+'切换账户'+grow+icon('chevron-right'),'account-row')}
     ${btn('register',icon('user-plus')+'添加账户'+grow+icon('chevron-right'),'account-row')}
     ${btn('logout',icon('log-out')+'退出登录'+grow,'account-row danger')}`)
@@ -56,9 +57,10 @@ function loginPage(){
   const create=!sessionInfo.configured
   document.body.className='locked'
   main.innerHTML=`<section class="login-card"><div class="sunset"><img src="icon.png" alt="">拾光 <span>Daylog</span></div>
-    <div class="login-fields"><h1>${create?'创建本机账户':'欢迎回来'}</h1><p class="muted">${create?'本机还没有账户，请先创建。首个账户将接收这台电脑上已有的拾光记录。':sessionInfo.expired?'快捷登录已到期，请重新输入密码或使用已绑定的指纹。':'登录后查看你的历史记录和任务。'}</p>
+    <div class="login-fields"><h1>${create?'创建本机账户':'欢迎回来'}</h1><p class="muted">${create?'本机还没有账户，请先创建。首个账户将接收这台电脑上已有的拾光记录。':sessionInfo.expired?'快捷登录已到期，请重新输入密码或使用已绑定的指纹。':'共用电脑请取消勾选「记住密码」。'}</p>
+    ${create?'':fingerprintLogins()}
     ${accountForm(create)}
-    ${create?'':btn('resetPage','忘记密码？','link')+fingerprintLogins()+savedLogins()}
+    ${create?'':btn('resetPage','忘记密码？','link')+savedLogins()}
     <p class="sub">${icon('hard-drive')}本机加密 · 请在账户设置生成恢复码</p></div></section>`
   draw()
   scheduleSavedRefresh()
@@ -68,7 +70,7 @@ async function switchAccount(action,values){
   if(switching)return
   switching=true
   const form=$('#credentials')
-  const button=form?.querySelector('button'),label=button?.innerHTML
+  const button=form?.querySelector('button[type=submit]'),label=button?.innerHTML
   if(button){button.disabled=true;button.textContent=action==='fingerprintLogin'?'请将手指放在指纹识别器上…':'正在验证并检查加密工作区…'}
   try{
     await call(action,values)

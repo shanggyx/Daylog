@@ -26,7 +26,7 @@ function notify(message){
   el.timer=setTimeout(()=>el.textContent='',3500)
 }
 function fail(e){notify(e.message||String(e))}
-function draw(){lucide.createIcons()}
+function draw(){passwordControls();lucide.createIcons()}
 function dialog(title,content,actions=''){
   modal.innerHTML=`<div class="cardhead"><h2>${esc(title)}</h2>${grow}${btn('dismiss',icon('x'))}</div>${content}<div class="message"></div><div class="actions">${actions}</div>`
   if(!modal.open)modal.showModal()
@@ -198,6 +198,7 @@ async function act(a,v){
     case 'min':case 'max':case 'close':return call(a)
     case 'back':case 'forward':return navigate(a)
     case 'savedLogin':return switchAccount('useSaved',{name:v})
+    case 'fingerHelp':return dialog('启用指纹登录','<p class="muted">本机还没有绑定指纹的拾光账户。先用密码或快捷登录进入拾光，点击右上角头像 → 绑定指纹，再按提示验证密码并触摸指纹识别器。</p>',btn('dismiss','知道了','primary'))
     case 'resetPage':return resetPage()
     case 'loginPage':return loginPage()
     case 'recoveryDialog':return recoveryDialog()

@@ -421,6 +421,7 @@ app.whenReady().then(async()=>{
   if(installed&&!smoke){
     resumedPage=handoff.consume(accounts,currentVersion,process.argv.includes('--daylog-after-update')?ticket:null)
   }
+  await accounts.restoreOnOpen(!process.argv.includes('--daylog-after-update'))
   ticket=null
   app.setAppUserModelId('local.daylog.manager')
   auto=startup(smoke?path.join(app.getPath('userData'),'Startup'):path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs/Startup'),shell,installed&&!smoke?process.execPath:undefined)
@@ -432,9 +433,16 @@ app.whenReady().then(async()=>{
   })
   win=new BrowserWindow({width:1240,height:840,minWidth:965,minHeight:710,frame:false,show:false,backgroundColor:'#fafaf9',icon:path.join(__dirname,'ui/icon.png'),webPreferences:{offscreen:smoke,preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
   win.setMenu(null)
+  let normalClose=false
   win.on('close',e=>{
     if(transferring||accounts.changing||installing&&!relaunching)e.preventDefault()
+    normalClose=!e.defaultPrevented&&!installing&&!relaunching
     updateAbort?.abort()
+  })
+  win.on('closed',()=>{
+    if(normalClose){
+      try{accounts.saveForReopen()}catch{console.warn('下次启动需要手动登录')}
+    }
   })
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',(e,url)=>{if(url!==win.webContents.getURL())e.preventDefault()})
