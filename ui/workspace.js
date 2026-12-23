@@ -204,7 +204,10 @@ window.daylog.onUpdate(status=>{
 function showUpdate(release){
   if(!release)return notify('已是最新版本 · v'+releases[0].version)
   if(!sessionInfo?.name)return notify('请登录后点击新版按钮，更新并重启拾光')
-  dialog('有可用更新','<div class="impact-name">'+icon('package')+'<div><b>拾光 Daylog · v'+esc(release.version)+'</b><p class="sub">'+esc(release.source)+' · '+sizeText(release.bytes)+' · 清单签名已验证</p></div></div><p>更新后自动重启，保留账户、记录、附件和设置。请先保存未发送的草稿。</p>',
+  const choices=release.patchBytes?
+    '<label class="update-choice"><input type="checkbox" id="lightUpdate" checked><span>轻量更新 · '+sizeText(release.patchBytes)+'<small>复用本机组件，取消勾选可完整安装（'+sizeText(release.bytes)+'）</small></span></label>':''
+  dialog('有可用更新','<div class="impact-name">'+icon('package')+'<div><b>拾光 Daylog · v'+esc(release.version)+'</b><p class="sub">'+esc(release.source)+' · 清单签名已验证'+(choices?'':' · 完整安装 '+sizeText(release.bytes))+'</p></div></div>'+
+    choices+'<label class="update-choice"><input type="checkbox" id="resumeUpdate" checked><span>重启后回到当前页面<small>仅本次更新保持登录，登录到期时间不变</small></span></label><p class="sub">请先保存草稿。浏览器历史需重新手动同步。</p>',
     btn('dismiss','稍后','outline')+btn('installUpdate','更新并重启','primary',release.version))
 }
 async function workspaceAction(a,v){
@@ -224,12 +227,13 @@ async function workspaceAction(a,v){
       if(chatJob||modelJob||moving||saving||voiceSession)return notify('请先完成正在进行的操作')
       if(jobDraft.trim()||submitting||identifying)return notify('请先处理任务中心的草稿')
       if([...draftsByThread.values()].some(t=>t?.trim())||[...chatFiles.values()].some(f=>f.length))return notify('请先处理 AI 对话中的草稿和附件')
+      const options={version:v,position:position(),resume:!!$('#resumeUpdate')?.checked,light:!!$('#lightUpdate')?.checked}
       const block=e=>e.preventDefault()
       modal.addEventListener('cancel',block)
       saving=true
       dialog('正在更新拾光','<p id="updateProgress" role="status">正在准备安装包…</p><p class="sub">安装完成后将自动重启。</p>',btn('cancelUpdate','取消下载','outline'))
       modal.querySelector('button').remove()
-      try{await call('installUpdate',v)}
+      try{await call('installUpdate',options)}
       catch(e){
         dialog('未完成更新','<p>'+esc(e.message)+'</p>',btn('checkUpdate','重新检查','primary'))
       }finally{saving=false;modal.removeEventListener('cancel',block)}

@@ -125,6 +125,14 @@ async function start(){
   if(sessionInfo.locked)return loginPage()
   accountButton()
   document.body.className=''
-  await render()
+  const page=sessionInfo.position
+  if(page)applyPosition(page)
+  try{await render(false,page?.scroll)}
+  catch(e){
+    if(!page)throw e
+    view='home';date=homeDate();unit='day'
+    await render()
+    notify('已恢复登录，原页面不可用')
+  }
   if(sessionInfo.cleanup)notify('旧库清理未完成，请关闭旧版本并重新登录')
 }

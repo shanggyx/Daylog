@@ -8,4 +8,4 @@ Windows 安装版更新使用GitHub Releases 上的签名清单，手动检查�
 ## 从 v0.8.4 开始的 GitHub 发布
 
 项目独立仓库为 https://github.com/shanggyx/Daylog 。每次发版在 main 合入审核后的源代码和说明，保留已有版本和标签。清理提交中的个人数据、测试输出和凭据，使用 GitHub 隐私邮箱。
-依次运行 npm test、node publish.cjs。后者从干净的 main 重新生成安装包与压缩包。检查 dist/releases/v版本号 下的 Windows 安装包、便携版 ZIP、源码 ZIP、签名清单和 SHA256SUMS.txt。然后用 node publish.cjs --publish 同步 main、v版本号 标签及对应公开 GitHub Release。核对远端提交、标签和附件，遇到分叉先检查，不做强制推送。Git 不提交二进制发布物。
+依次运行 npm test、node publish.cjs。后者从干净的 main 重新生成安装包与压缩包。检查 dist/releases/v版本号 下的 Windows 安装包、便携版 ZIP、源码 ZIP、Daylog-App 轻量更新 ZIP、签名清单和 SHA256SUMS.txt。然后用 node publish.cjs --publish 同步 main、v版本号 标签及对应公开 GitHub Release。核对远端提交、标签和附件，遇到分叉先检查，不做强制推送。Git 不提交二进制发布物。

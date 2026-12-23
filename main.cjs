@@ -13,6 +13,11 @@ const {ModelService}=require('./lib/model.cjs')
 protocol.registerSchemesAsPrivileged([{scheme:'daylog-media',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}])
 
 const smoke=process.argv.includes('--smoke')
+const handoff=require('./lib/handoff.cjs')
+const patches=require('./lib/patch.cjs')
+const currentVersion=require('./package.json').version
+let ticket=process.env.DAYLOG_HANDOFF,resumedPage
+delete process.env.DAYLOG_HANDOFF
 if(smoke){
   app.disableHardwareAcceleration()
   app.commandLine.appendSwitch('use-fake-device-for-media-stream')
@@ -21,7 +26,7 @@ if(smoke){
   const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'daylog-smoke-'))
   app.setPath('userData',temp)
 }
-if(!app.requestSingleInstanceLock())app.quit()
+if(!app.hasSingleInstanceLock()&&!app.requestSingleInstanceLock())app.quit()
 else {
 let win,auto,worker,accounts,num=0,transferring=false
 const updater=require('./lib/update.cjs')
@@ -33,7 +38,8 @@ function sendUpdate(status){
 function summaryOfUpdate(){
   if(!updateOffer)return null
   const {version,bytes,setup}=updateOffer
-  return {version,bytes,source:setup?'本机目录':'GitHub Releases'}
+  const patchBytes=patches.compatible(app.getAppPath(),updateOffer)?updateOffer.patch.bytes:0
+  return {version,bytes,patchBytes,source:setup?'本机目录':'GitHub Releases'}
 }
 function fetchUpdate(url,options){
   return session.fromPartition('daylog-updates').fetch(url,options)
@@ -41,7 +47,7 @@ function fetchUpdate(url,options){
 async function checkUpdates(){
   if(installing)throw Error('更新正在安装')
   if(!checking)checking=(async()=>{
-    const current=app.getVersion()
+    const current=currentVersion
     if(smoke)updateOffer=updater.check(current)
     else {
       const online=await updater.online(fetchUpdate,current)
@@ -64,7 +70,7 @@ async function manualCheck(){
   try{return await checkUpdates()}
   catch{
     let local
-    try{local=updater.check(app.getVersion())}catch{}
+    try{local=updater.check(currentVersion)}catch{}
     if(!local||installing||updateOffer&&updater.newer(updateOffer.version,local.version))
       throw Error('无法验证 GitHub 最新版本，请检查网络后重试')
     updateOffer=local
@@ -242,13 +248,37 @@ async function handle(action,arg) {
     case 'installUpdate':{
       if(smoke||!installed)throw Error('请使用 Windows 安装版更新')
       const release=updateOffer
-      if(!release||arg!==release.version||checking)throw Error('版本已变化，请重新检查')
+      if(!release||arg?.version!==release.version||checking)throw Error('版本已变化，请重新检查')
       if(accounts.active!==1||transferring||models.current||hub?.db.prepare("SELECT 1 FROM delegation WHERE status IN ('queued','running','starting','waiting','reviewing','localRunning') LIMIT 1").get())throw Error('请先完成正在运行的任务')
       installing=true
-      let ready
+      let ready,staged
+      const prepareLogin=()=>{
+        if(accounts.expired()||!accounts.user)throw Error('登录已过期，请重新登录后更新')
+        if(arg.resume!==false){
+          const value=handoff.issue(accounts,release.version,arg.position)
+          if(!value)throw Error('当前无法接续登录，请取消勾选后再更新')
+          process.env.DAYLOG_HANDOFF=value
+        }
+      }
       try{
-        if(release.setup){
-          ready=updater.check(app.getVersion())
+        if(arg.light&&patches.compatible(app.getAppPath(),release)){
+          updateAbort=new AbortController()
+          try{
+            const zip=await updater.downloadPatch(fetchUpdate,release,percent=>sendUpdate({percent}),updateAbort.signal)
+            updateAbort.signal.throwIfAborted()
+            staged=patches.stage(app.getAppPath(),release,zip)
+          }catch(e){
+            if(updateAbort.signal.aborted)throw e
+            throw Error('轻量更新不可用，请重新检查并选择完整安装')
+          }
+          updateAbort=null
+          prepareLogin()
+          staged.arm()
+          app.relaunch({args:['--daylog-after-update']})
+        }else if(arg.light){
+          throw Error('运行环境已变化，请重新检查并选择完整安装')
+        }else if(release.setup){
+          ready=updater.check(currentVersion)
           if(ready?.version!==release.version||ready.sha256!==release.sha256)throw Error('版本已变化，请重新检查')
         }else{
           updateAbort=new AbortController()
@@ -256,15 +286,16 @@ async function handle(action,arg) {
           if(updateAbort.signal.aborted)throw Error('下载已取消')
           updateAbort=null
         }
-        if(accounts.expired()||!accounts.user)throw Error('登录已过期，请重新登录后更新')
-        await updater.launch(ready,app)
+        if(!staged)await updater.launch(ready,app,true,prepareLogin)
         relaunching=true
         app.quit()
       }catch(e){
         installing=false
         const cancelled=updateAbort?.signal.aborted
         updateAbort=null
+        delete process.env.DAYLOG_HANDOFF
         updater.discard(ready)
+        staged?.cancel()
         if(cancelled)throw Error('下载已取消')
         throw e
       }
@@ -387,6 +418,10 @@ app.whenReady().then(async()=>{
   }
   if(!smoke&&process.argv.includes('--migrate-storage')){app.exit(root===home?2:0);return}
   accounts=new Accounts(root,safeStorage,Date.now,smoke?undefined:()=>require('./lib/fingerprint.cjs').verifyFingerprint(win))
+  if(installed&&!smoke){
+    resumedPage=handoff.consume(accounts,currentVersion,process.argv.includes('--daylog-after-update')?ticket:null)
+  }
+  ticket=null
   app.setAppUserModelId('local.daylog.manager')
   auto=startup(smoke?path.join(app.getPath('userData'),'Startup'):path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs/Startup'),shell,installed&&!smoke?process.execPath:undefined)
   protocol.handle('daylog-media',req=>serveMedia(req,accounts,request))
@@ -420,6 +455,10 @@ app.whenReady().then(async()=>{
       if(action==='size')return {data:win.isMaximized()}
       if(['min','max','close'].includes(action))return {data:await handle(action,arg)}
       const data=await accounts.dispatch(action,arg,generation,handle,stopWorkspace)
+      if(action==='session'&&resumedPage){
+        if(data.name&&!data.locked)data.position=resumedPage
+        resumedPage=null
+      }
       return {data}
     }catch(err){return {error:err.message}}
   })
@@ -444,6 +483,7 @@ app.whenReady().then(async()=>{
   if(smoke)await require('./tests/smoke.cjs')({win,app,auto,request,accounts,checkExpiry})
   else if(activateOnLoad)activateWindow()
   else win.show()
+  if(!smoke)app.emit('daylog-window-ready')
 }).catch(e=>{console.error(e);if(!smoke&&!process.argv.includes('--migrate-storage'))dialog.showErrorBox('拾光无法打开数据目录','请检查存储磁盘是否已连接。\n'+e.message);app.exit(1)})
 app.on('window-all-closed',()=>app.quit())
 }

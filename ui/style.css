@@ -180,3 +180,7 @@ dialog .actions{flex-wrap:wrap}
 #upgrade button:hover{box-shadow:inset 0 0 0 1px currentColor}
 #upgrade svg{width:16px;height:16px}
 #updateProgress{color:var(--orange);font-variant-numeric:tabular-nums}
+
+.update-choice{display:flex;align-items:flex-start;gap:12px;margin:17px 0;cursor:pointer;font-weight:600}
+.update-choice input{width:16px;height:16px;flex:none;margin:4px 0 0;accent-color:var(--orange)}
+.update-choice small{display:block;color:var(--muted);font-weight:400;font-size:13px}

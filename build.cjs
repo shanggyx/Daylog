@@ -10,7 +10,7 @@ function build(target=path.join(__dirname,'dist','Daylog'),appOnly=false){
     const name=f==='electron.exe'?'Daylog.exe':f
     fs.cpSync(path.join(runtime,f),path.join(target,name),{recursive:true})
   }
-  for(const f of ['package.json','ui','main.cjs','preload.cjs','lib','plugins','tests/smoke.cjs','node_modules/lucide/dist/umd/lucide.min.js','node_modules/lucide/LICENSE','node_modules/transcribe-cpp','node_modules/@transcribe-cpp/win32-x64-cpu-vulkan','node_modules/koffi','node_modules/@koromix/koffi-win32-x64','node_modules/fflate/umd/index.js','node_modules/fflate/LICENSE','node_modules/pdfjs-dist/build/pdf.min.mjs','node_modules/pdfjs-dist/build/pdf.worker.min.mjs','node_modules/pdfjs-dist/LICENSE']){
+  for(const f of ['package.json','bootstrap.cjs','ui','main.cjs','preload.cjs','lib','plugins','tests/smoke.cjs','node_modules/lucide/dist/umd/lucide.min.js','node_modules/lucide/LICENSE','node_modules/transcribe-cpp','node_modules/@transcribe-cpp/win32-x64-cpu-vulkan','node_modules/koffi','node_modules/@koromix/koffi-win32-x64','node_modules/fflate/umd/index.js','node_modules/fflate/LICENSE','node_modules/pdfjs-dist/build/pdf.min.mjs','node_modules/pdfjs-dist/build/pdf.worker.min.mjs','node_modules/pdfjs-dist/LICENSE']){
     fs.cpSync(path.join(__dirname,f),path.join(dest,f),{recursive:true})
   }
   console.log(path.join(target,'Daylog.exe'))

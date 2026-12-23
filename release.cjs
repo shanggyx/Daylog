@@ -27,12 +27,38 @@ function publisher(){
     return key
   }finally{der.fill(0)}
 }
-async function publish(key,setup,version){
+function runtimeId(){
+  const h=crypto.createHash('sha256')
+  const lock=JSON.parse(fs.readFileSync(path.join(__dirname,'package-lock.json'),'utf8'))
+  delete lock.version
+  delete lock.packages[''].version
+  h.update(JSON.stringify(lock))
+  for(const file of ['bootstrap.cjs','lib/patch.cjs','lib/update.cjs','lib/publisher.pem','build.cjs','installer.iss','installer.cjs','ui/icon.png'])
+    h.update(fs.readFileSync(path.join(__dirname,file)))
+  return h.digest('hex')
+}
+async function makePatch(stage,dist,version){
+  const root=path.join(stage,'resources/app')
+  const {filePath}=require('./lib/patch.cjs')
+  const runtime=runtimeId()
+  fs.writeFileSync(path.join(root,'runtime.json'),JSON.stringify({runtime,version}))
+  const files={}
+  for(const name of ['package.json','main.cjs','preload.cjs','tests/smoke.cjs',...['ui','lib','plugins'].flatMap(folder=>
+    fs.readdirSync(path.join(root,folder)).map(f=>folder+'/'+f))]){
+    files[filePath(name)]=fs.readFileSync(path.join(root,name))
+  }
+  const file=path.join(dist,'Daylog-App-'+version+'-x64.zip')
+  const data=require('fflate').zipSync(files,{level:6})
+  if(data.length>16*1024*1024)throw Error('轻量更新包超过限制')
+  fs.writeFileSync(file,data)
+  return {runtime,bytes:data.length,sha256:await hash(file)}
+}
+async function publish(key,setup,version,patch){
   const file=path.join(path.dirname(setup),'latest.json')
-  const payload=JSON.stringify({product:'local.daylog.manager',version,bytes:fs.statSync(setup).size,sha256:await hash(setup)})
+  const payload=JSON.stringify({product:'local.daylog.manager',version,bytes:fs.statSync(setup).size,sha256:await hash(setup),patch})
   const signature=crypto.sign(null,Buffer.from(payload),key).toString('base64')
   const tmp=file+'.'+crypto.randomUUID()
   fs.writeFileSync(tmp,JSON.stringify({payload,signature}),{flag:'wx',flush:true})
   fs.renameSync(tmp,file)
 }
-module.exports={publisher,publish}
+module.exports={publisher,publish,makePatch,runtimeId}

@@ -33,16 +33,17 @@ async function installer(){
   const compiler=process.env.ISCC_PATH||(fs.existsSync(portable)?portable:'iscc.exe')
   const dist=path.join(__dirname,'dist')
   fs.mkdirSync(dist,{recursive:true})
-  const {publisher,publish}=require('./release.cjs')
+  const {publisher,publish,makePatch}=require('./release.cjs')
   const key=publisher()
   const stage=fs.mkdtempSync(path.join(dist,'stage-'))
   try{
     build(stage)
     await brand(stage)
+    const patch=await makePatch(stage,dist,version)
     execFileSync(compiler,['-q','-dStage='+stage,'-dAppVersion='+version,path.join(__dirname,'installer.iss')],
       {stdio:'inherit',windowsHide:true})
     const setup=path.join(dist,'Daylog-Setup-'+version+'-x64.exe')
-    await publish(key,setup,version)
+    await publish(key,setup,version,patch)
     console.log(setup,fs.statSync(setup).size)
   }finally{
     if(path.dirname(stage)===dist&&path.basename(stage).startsWith('stage-'))

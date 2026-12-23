@@ -116,6 +116,13 @@ function resetRoutes(){
   past.length=future.length=0
   navButtons()
 }
+function applyPosition(entry){
+  pluginTab=entry.pluginTab||'sources';settingsTab=entry.tab;threadId=entry.thread
+  view=entry.view;date=entry.date||homeDate();unit=entry.unit;hour=entry.hour
+  Object.assign(filters,entry.filters)
+  composing=false
+  navButtons()
+}
 async function navigate(direction){
   if(!sessionInfo||sessionInfo.locked||switching||restoring||moving)return
   if(modal.open){if(!saving&&direction==='back')modal.close();return}
@@ -124,11 +131,7 @@ async function navigate(direction){
   stopModels()
   to.push(position())
   const entry=from.pop()
-  pluginTab=entry.pluginTab||'sources';settingsTab=entry.tab;threadId=entry.thread
-  view=entry.view;date=entry.date;unit=entry.unit;hour=entry.hour
-  Object.assign(filters,entry.filters)
-  composing=false
-  navButtons()
+  applyPosition(entry)
   restoring=true
   try{await render(false,entry.scroll)}finally{restoring=false}
 }

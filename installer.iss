@@ -58,6 +58,7 @@ Type: files; Name: "{userdesktop}\{#Title}.lnk"; Check: OwnLink('{userdesktop}')
 Type: files; Name: "{userstartup}\{#Title}.lnk"; Check: OwnLink('{userstartup}')
 
 Type: files; Name: "{app}\Daylog.feed"
+Type: filesandordirs; Name: "{app}\resources\app\.daylog-updates"
 
 [Run]
 Filename: "{app}\Daylog.exe"; WorkingDir: "{app}"; Description: "立即启动拾光 Daylog"; Flags: nowait postinstall skipifsilent

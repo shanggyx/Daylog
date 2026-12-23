@@ -7,7 +7,7 @@ const notes=require('./ui/releases.js')[0]
 const repo='shanggyx/Daylog'
 const tag='v'+version, prefix='Daylog-'+version
 const dir=path.resolve('dist','releases',tag)
-const files=['Daylog-Setup-'+version+'-x64.exe',prefix+'-portable-x64.zip',prefix+'-source.zip','latest.json']
+const files=['Daylog-Setup-'+version+'-x64.exe',prefix+'-portable-x64.zip',prefix+'-source.zip','latest.json','Daylog-App-'+version+'-x64.zip']
 const sums='SHA256SUMS.txt'
 const run=(cmd,...args)=>execFileSync(cmd,args,{encoding:'utf8',windowsHide:true}).trim()
 const git=(...args)=>run('git',...args)
@@ -23,6 +23,7 @@ async function bundle(head){
   assertClean(head)
   const release=readFeed('dist','0.0.0',fs.readFileSync('lib/publisher.pem'))
   if(release?.version!==version||await hash(release.setup)!==release.sha256)throw Error('请先构建签名安装包')
+  if(!release.patch||release.patch.sha256!==await hash(path.join('dist',files[4])))throw Error('轻量安装包校验失败')
   const stage=fs.mkdtempSync(path.resolve('dist','bundle-'))
   try{
     const temp=path.join(stage,'assets')
@@ -36,11 +37,12 @@ async function bundle(head){
       const names=run('tar.exe','-tf',path.join(temp,file)).split(/\r?\n/)
       if(!names.length||names.some(name=>/(^|\/)(\.env(\.|$)|\.git\/|\.daylog-release\/|\.smoke\/)|\.(sqlite.*|dpapi|pfx|key|log|db|gguf)$/i.test(name)))throw Error('压缩包包含非发布文件')
     }
-    for(const file of [files[0],files[3]])fs.copyFileSync(path.join('dist',file),path.join(temp,file))
+    for(const file of [files[0],files[3],files[4]])fs.copyFileSync(path.join('dist',file),path.join(temp,file))
     fs.writeFileSync(path.join(temp,sums),await checksums(temp))
     fs.writeFileSync(path.join(temp,'commit.txt'),head+'\n')
     fs.writeFileSync(path.join(temp,'notes.md'),['## '+notes.title,'','### 新增功能',...notes.features.map(t=>'- '+t),'','### 问题修复',...notes.fixes.map(t=>'- '+t),'','### Windows x64',
       '- 安装版请下载 '+files[0]+'，免安装版请下载 portable ZIP 并完整解压。',
+      '- Daylog-App 压缩包仅供应用自动更新，不能独立安装。0.8.7 及之前的客户端首次升级仍需登录一次。',
       '- source ZIP 包含源码、测试和文档。可用 SHA256SUMS.txt 核对下载文件。',
       '- 安装包未附 Windows 代码签名。安装版自动检查 GitHub 更新。0.8.4 及更早版本请先运行一次新版安装包原地升级。',''].join('\n'))
     fs.mkdirSync(path.dirname(dir),{recursive:true})

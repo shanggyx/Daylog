@@ -1,9 +1,9 @@
 {
   "name": "daylog-manager",
   "productName": "Daylog",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "private": true,
-  "main": "main.cjs",
+  "main": "bootstrap.cjs",
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
