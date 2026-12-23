@@ -230,6 +230,10 @@ async function handle(action,arg) {
     case 'min':win.minimize();return
     case 'max':win.isMaximized()?win.unmaximize():win.maximize();return
     case 'close':win.close();return
+    case 'fingerStatus':return smoke?true:require('./lib/fingerprint.cjs').available()
+    case 'fingerSettings':
+      if(!smoke)await shell.openExternal('ms-settings:signinoptions')
+      return
     case 'pickTransfer':{
       if(!['source','parent'].includes(arg)||transferring)throw Error('请稍后再试')
       const dir=await pick(arg==='source'?'选择要移动的文件夹':'选择目标父目录',true)
@@ -417,7 +421,15 @@ app.whenReady().then(async()=>{
     root=home
   }
   if(!smoke&&process.argv.includes('--migrate-storage')){app.exit(root===home?2:0);return}
-  accounts=new Accounts(root,safeStorage,Date.now,smoke?undefined:()=>require('./lib/fingerprint.cjs').verifyFingerprint(win))
+  let fingerRequest
+  let scanFingerprint=smoke?async()=>false:signal=>require('./lib/fingerprint.cjs').verifyFingerprint(win,signal)
+  accounts=new Accounts(root,safeStorage,Date.now,async()=>{
+    fingerRequest=new AbortController()
+    try{
+      win.webContents.send('daylog-finger-ready')
+      return await scanFingerprint(fingerRequest.signal)
+    }finally{fingerRequest=null}
+  })
   if(installed&&!smoke){
     resumedPage=handoff.consume(accounts,currentVersion,process.argv.includes('--daylog-after-update')?ticket:null)
   }
@@ -458,6 +470,7 @@ app.whenReady().then(async()=>{
   ipcMain.handle('daylog',async(e,action,arg,generation)=>{
     if(e.senderFrame!==win.webContents.mainFrame)throw Error('无效的请求')
     try{
+      if(action==='cancelFinger'){fingerRequest?.abort();return {}}
       if(action==='cancelUpdate'&&updateAbort){updateAbort.abort();return {}}
       if(installing)throw Error('正在安装更新')
       if(action==='size')return {data:win.isMaximized()}
@@ -488,7 +501,7 @@ app.whenReady().then(async()=>{
   }
   await win.loadFile(path.join(__dirname,'ui/index.html'))
   windowReady=true
-  if(smoke)await require('./tests/smoke.cjs')({win,app,auto,request,accounts,checkExpiry})
+  if(smoke)await require('./tests/smoke.cjs')({win,app,auto,request,accounts,checkExpiry,setScanner:fn=>{scanFingerprint=fn}})
   else if(activateOnLoad)activateWindow()
   else win.show()
   if(!smoke)app.emit('daylog-window-ready')

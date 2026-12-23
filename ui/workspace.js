@@ -207,7 +207,7 @@ function showUpdate(release){
   const choices=release.patchBytes?
     '<label class="update-choice"><input type="checkbox" id="lightUpdate" checked><span>轻量更新 · '+sizeText(release.patchBytes)+'<small>复用本机组件，取消勾选可完整安装（'+sizeText(release.bytes)+'）</small></span></label>':''
   dialog('有可用更新','<div class="impact-name">'+icon('package')+'<div><b>拾光 Daylog · v'+esc(release.version)+'</b><p class="sub">'+esc(release.source)+' · 清单签名已验证'+(choices?'':' · 完整安装 '+sizeText(release.bytes))+'</p></div></div>'+
-    choices+'<label class="update-choice"><input type="checkbox" id="resumeUpdate" checked><span>重启后回到当前页面<small>仅本次更新保持登录，登录到期时间不变</small></span></label><p class="sub">请先保存草稿。浏览器历史需重新手动同步。</p>',
+    choices+'<label class="update-choice"><input type="checkbox" id="resumeUpdate" checked><span>重启后回到当前页面<small>恢复当前账户，已开启的自动登录将续期</small></span></label><p class="sub">请先保存草稿。浏览器历史需重新手动同步。</p>',
     btn('dismiss','稍后','outline')+btn('installUpdate','更新并重启','primary',release.version))
 }
 async function workspaceAction(a,v){

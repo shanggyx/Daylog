@@ -198,6 +198,8 @@ async function act(a,v){
     case 'min':case 'max':case 'close':return call(a)
     case 'back':case 'forward':return navigate(a)
     case 'savedLogin':return switchAccount('useSaved',{name:v})
+    case 'cancelFinger':return call('cancelFinger')
+    case 'fingerSettings':return call('fingerSettings')
     case 'fingerHelp':return dialog('启用指纹登录','<p class="muted">本机还没有绑定指纹的拾光账户。先用密码或快捷登录进入拾光，点击右上角头像 → 绑定指纹，再按提示验证密码并触摸指纹识别器。</p>',btn('dismiss','知道了','primary'))
     case 'resetPage':return resetPage()
     case 'loginPage':return loginPage()
@@ -324,7 +326,8 @@ function markdown(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-do]')
   if(!b)return
-  if((switching||restoring||saving||moving)&&!['min','max','close','cancelUpdate'].includes(b.dataset.do))return
+  if(switching&&b.dataset.do==='dismiss')modal.querySelector('.finger-prompt:not([hidden]) [data-do=cancelFinger]')?.click()
+  if((switching||restoring||saving||moving)&&!['min','max','close','cancelUpdate','cancelFinger'].includes(b.dataset.do))return
   if(['back','forward'].includes(b.dataset.do)){navigate(b.dataset.do).catch(fail);return}
   const previous=b.innerHTML
   if(['sync','syncOne'].includes(b.dataset.do))b.textContent='同步中…'

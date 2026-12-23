@@ -74,7 +74,7 @@ function rememberDialog(){
   dialog('记住密码','<form id="rememberConfig">'+durationField(sessionInfo.days||30)+
     '<label class="auto-choice"><input name="automatic" type="checkbox" '+(sessionInfo.automatic?'checked':'')+'>正常关闭后自动登录</label>'+
     '<label>当前密码<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>'+
-    '<p class="sub">有效期 1–365 天。自动登录不续期，快捷登录和指纹验证会重新计时。共用设备请清除凭据。</p>'+
+    '<p class="sub">有效期 1–365 天。每次自动、快捷或指纹登录成功后重新计时。共用设备请清除凭据。</p>'+
     '<div class="message" role="alert"></div><button type="submit" class="primary">验证并保存</button></form>')
   modal.classList.add('compact')
 }
@@ -150,12 +150,46 @@ function fingerprintLogins(){
   if(!sessionInfo.fingerprints?.length)return btn('fingerHelp',icon('fingerprint')+'指纹登录'+grow+'<small>如何绑定</small>'+icon('chevron-right'),'outline finger-login')
   return sessionInfo.fingerprints.map(name=>btn('fingerprintLogin',icon('fingerprint')+esc(name)+' · 指纹登录','outline finger-login',name)).join('')
 }
-function fingerprintDialog(){
-  dialog('绑定 Windows 指纹','<form id="fingerConfig"><p class="muted">此 Windows 用户录入的任一指纹都能登录「'+esc(sessionInfo.name)+'」。仅在个人设备上启用。拾光不保存指纹图像。</p>'+
-    '<label>当前密码<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>'+
-    '<p class="sub">先在 Windows 设置 → 账户 → 登录选项中录入指纹。验证成功会按原天数续期，未开启记住密码时仍需每次验证。</p>'+
-    '<div class="message" role="alert"></div><button class="primary" type="submit">验证密码和指纹</button></form>')
+function fingerPrompt(){
+  return '<div class="finger-prompt" hidden role="status">'+icon('fingerprint')+'<span>请在 25 秒内触摸电脑上的指纹识别器，保持拾光在前台。</span><button type="button" class="link" data-do="cancelFinger">取消</button></div>'
+}
+window.daylog.onFingerReady(()=>{
+  const prompt=document.querySelector('.finger-prompt')
+  if(switching&&prompt){
+    prompt.hidden=false
+    const submit=prompt.closest('form')?.querySelector('[type=submit]')
+    if(submit)submit.textContent='等待触摸…'
+  }
+})
+async function fingerprintDialog(){
+  dialog('绑定指纹登录',`<div class="finger-setup">
+    <section><h3>1 · Windows 指纹</h3>
+      <p class="sub" id="fingerStatus" role="status">正在检查本机是否已录入指纹…</p>
+      ${btn('fingerSettings','打开 Windows 登录选项'+icon('arrow-up-right'),'link')}</section>
+    <form id="fingerConfig">
+      <h3>2 · 绑定到拾光账户「${esc(sessionInfo.name)}」</h3>
+      <label>拾光账户密码<input name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="输入拾光密码"></label>
+      <p class="sub">密码通过后，直接触摸本机指纹识别器。当前 Windows 用户录入的任一指纹都可登录此账户。</p>
+      ${fingerPrompt()}
+      <div class="message" role="alert"></div>
+      <button class="primary" type="submit">${icon('fingerprint')}验证密码并开始绑定</button>
+    </form></div>`)
   modal.classList.add('compact')
+  const status=$('#fingerStatus')
+  const form=$('#fingerConfig')
+  form.elements.password.focus()
+  async function check(){
+    if(!status.isConnected||!modal.open||switching)return
+    try{
+      const ready=await call('fingerStatus')
+      status.textContent=ready?'已检测到录入的指纹，可直接进行下一步。':'未检测到可用指纹，请在系统登录选项中设置「指纹识别」。'
+      status.classList.toggle('ready',ready)
+    }catch{status.textContent='无法检查指纹状态，请确认已在 Windows 录入指纹。'}
+  }
+  const refresh=()=>{if(status.isConnected)void check();else window.removeEventListener('focus',refresh)}
+  window.addEventListener('focus',refresh)
+  modal.addEventListener('close',()=>window.removeEventListener('focus',refresh),{once:true})
+  await check()
 }
 document.addEventListener('submit',async e=>{
   const form=e.target
@@ -163,11 +197,21 @@ document.addEventListener('submit',async e=>{
   e.preventDefault()
   if(switching)return
   switching=true
-  form.querySelector('button[type=submit]').disabled=true
-  form.querySelector('.message').textContent='请将手指放在指纹识别器上…'
+  const submit=form.querySelector('button[type=submit]'),label=submit.innerHTML
+  const input=form.elements.password
+  input.readOnly=true
+  submit.disabled=true
+  submit.textContent='正在验证密码…'
+  form.querySelector('.message').textContent=''
   try{
-    sessionInfo=await call('setFingerprint',{password:form.elements.password.value})
+    sessionInfo=await call('setFingerprint',{password:input.value})
     form.reset();modal.close();await render();notify('已绑定本机指纹')
   }catch(err){form.querySelector('.message').textContent=err.message}
-  finally{switching=false;form.querySelector('button[type=submit]').disabled=false}
+  finally{
+    switching=false
+    form.querySelector('.finger-prompt').hidden=true
+    input.readOnly=false
+    submit.disabled=false
+    submit.innerHTML=label
+  }
 })

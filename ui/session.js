@@ -26,6 +26,7 @@ function accountForm(create,names){
       <label class="remember-choice"><input type="checkbox" name="remember" checked>记住密码<span>重开自动登录可在账户设置中调整</span></label>
       <div class="remember-time">${durationField(30)}</div>
     </div>
+    ${!create&&!names?fingerPrompt():''}
     <div class="message" role="alert"></div>
     <button type="submit" class="primary">${additional?'创建并切换账户':create?'创建账户并登录':names?'验证并切换':'登录'}${icon('arrow-right')}</button>
   </form>`
@@ -89,6 +90,8 @@ async function switchAccount(action,values){
       sessionInfo=await call('session')
       loginPage()
     }
+    const prompt=form?.querySelector('.finger-prompt')
+    if(prompt)prompt.hidden=true
     if(button){button.disabled=false;button.innerHTML=label}
     throw e
   }
@@ -112,7 +115,11 @@ document.addEventListener('submit',async e=>{
 })
 async function start(){
   modal.addEventListener('close',()=>modal.classList.remove('compact','connect-dialog'))
-  modal.addEventListener('cancel',e=>{if(switching)e.preventDefault()})
+  modal.addEventListener('cancel',e=>{
+    if(!switching)return
+    e.preventDefault()
+    modal.querySelector('.finger-prompt:not([hidden]) [data-do=cancelFinger]')?.click()
+  })
   window.daylog.onLock(()=>{
     switching=true
     if(modal.open)modal.close()

@@ -12,7 +12,7 @@ function tmp(t,close=()=>{}){
   t.after(()=>{close();fs.rmSync(root,{recursive:true,force:true})})
   return root
 }
-test('one-use handoff restores the exact workspace and page, never extends login or creates saved credentials',async t=>{
+test('one-use handoff restores the exact workspace and page, renews automatic login without creating saved credentials',async t=>{
   let now=100000
   const instances=[],root=tmp(t,()=>instances.forEach(a=>a.db.close()))
   const safe={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(s),decryptString:b=>b.toString()}
@@ -33,7 +33,7 @@ test('one-use handoff restores the exact workspace and page, never extends login
   assert.deepEqual(consume(next,target,token),navigation(pos))
   assert.equal(next.user.id,a.user.id)
   assert.deepEqual(next.master,a.master)
-  assert.equal(next.status().expires,original)
+  assert.equal(next.status().expires,original+1500)
   assert.equal(consume(open(),target,token),undefined)
   for(const [version,elapsed,change] of [[target,120001,false],['0.9.2',0,false],[target,0,true],[target,-1,false]]){
     const old=issue(a,target,pos)

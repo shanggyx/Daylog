@@ -328,7 +328,7 @@ test('browsing source counts never loads old archives, browser sync exposes only
   await worker.terminate()
 })
 
-test('normal reopen restores only the last workspace once without extending the deadline',async t=>{
+test('normal reopen restores only the last workspace once and renews its configured deadline',async t=>{
   const {a,root,call}=setup(t)
   let now=Date.now()
   a.now=()=>now
@@ -341,13 +341,14 @@ test('normal reopen restores only the last workspace once without extending the 
   now+=86400000
   assert.equal(await b.restoreOnOpen(),true)
   assert.equal(b.status().name,'beta')
-  assert.equal(b.status().expires,second.expires)
+  assert.equal(b.status().expires,second.expires+86400000)
   await b.dispatch('logout',null,b.generation,null,async()=>{})
   b.saveForReopen()
   assert.equal(await b.restoreOnOpen(),false)
   assert.equal(b.status().remembered.length,2)
+  now+=5000
   await b.dispatch('useSaved',{name:'beta'},b.generation,null,async()=>{})
-  assert.equal(b.status().expires,second.expires+86400000)
+  assert.equal(b.status().expires,second.expires+86400000+5000)
   b.saveForReopen()
   b.db.close()
   now+=3*86400000
@@ -385,4 +386,27 @@ test('reopen fails closed on opt-out, update, invalid ticket, revocation and pas
     assert.equal(await b.restoreOnOpen(),false)
     assert.equal(b.status().locked,true)
   }finally{b.db.close()}
+})
+
+test('30 days of inactivity, including repeated automatic logins past the original deadline',async t=>{
+  const {a,root,call}=setup(t)
+  const day=86400000
+  let now=Date.now()
+  a.now=()=>now
+  await call('register',{...credentials,remember:true,days:30})
+  a.saveForReopen()
+  for(const gap of [29*day,29*day,30*day-1,30*day]){
+    now+=gap
+    const next=new Accounts(root,a.safe,a.now)
+    try{
+      assert.equal(await next.restoreOnOpen(),gap<30*day)
+      if(gap<30*day){
+        assert.equal(next.status().expires,now+30*day)
+        next.saveForReopen()
+      }else{
+        assert.equal(next.status().locked,true)
+        assert.deepEqual(next.status().remembered,[])
+      }
+    }finally{next.db.close()}
+  }
 })

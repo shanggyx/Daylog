@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
-module.exports=async({win,app,auto,request,accounts,checkExpiry})=>{
+module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   const wc=win.webContents
   const js=s=>wc.executeJavaScript(s).catch(e=>{throw Error(s.slice(0,90)+' '+e.message)})
   const click=(act,v)=>js('document.querySelector('+JSON.stringify('[data-do="'+act+'"]'+(v?'[data-val="'+v+'"]':''))+').click()')
@@ -580,9 +580,23 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry})=>{
   await js('(()=>{const f=document.querySelector("#rememberConfig");f.elements.days.value=30;f.elements.password.value="Meadow!Stream946";f.requestSubmit()})()')
   await until('!document.querySelector("dialog").open&&sessionInfo.days===30')
   await until('document.querySelector("[data-do=rememberSettings]")?.textContent.includes("调整有效期") && document.querySelector("#toast").textContent.includes("已设置快捷登录")')
-  accounts.verifyFingerprint=async()=>true
+  setScanner(signal=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('取消请求未收到')),4000)
+    signal.addEventListener('abort',()=>{clearTimeout(timer);reject(Error('已取消指纹验证'))},{once:true})
+  }))
   await click('bindFinger')
-  await until('document.querySelector("#fingerConfig")')
+  await until('document.querySelector("#fingerStatus.ready") && document.querySelector("[data-do=fingerSettings]")')
+  await capture('finger-setup')
+  await js('(()=>{const f=document.querySelector("#fingerConfig");f.elements.password.value="Meadow!Stream946";f.requestSubmit()})()')
+  await until('document.querySelector("#fingerConfig .finger-prompt:not([hidden])")')
+  assert.ok(await js('!document.querySelector("dialog").dispatchEvent(new Event("cancel",{cancelable:true}))'))
+  await until('document.querySelector("dialog[open] #fingerConfig .message")?.textContent.includes("已取消指纹验证")')
+  assert.ok(await js('!sessionInfo.fingerprint && document.querySelector("#fingerConfig .finger-prompt").hidden'))
+  setScanner(async()=>{throw Error('指纹不匹配')})
+  await js('document.querySelector("#fingerConfig").requestSubmit()')
+  await until('document.querySelector("#fingerConfig .message")?.textContent.includes("指纹不匹配")')
+  assert.ok(await js('!sessionInfo.fingerprint && document.querySelector("#fingerConfig .finger-prompt").hidden'))
+  setScanner(async()=>true)
   await js('(()=>{const f=document.querySelector("#fingerConfig");f.elements.password.value="Meadow!Stream946";f.requestSubmit()})()')
   await until('sessionInfo.fingerprint || (document.querySelector("#fingerConfig .message")?.textContent && !document.querySelector("#fingerConfig .message").textContent.includes("手指"))')
   assert.ok(await js('sessionInfo.fingerprint'),await js('document.querySelector("#fingerConfig .message")?.textContent'))

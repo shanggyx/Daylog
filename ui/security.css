@@ -70,3 +70,18 @@ dialog.connect-dialog{width:min(468px,90vw);padding:24px;border-radius:18px}
   .locked #credentials{gap:7px;padding-top:8px}
   .locked .login-fields>.sub{display:none}
 }
+
+.finger-setup,.finger-setup form{display:grid;gap:14px}
+.finger-setup section{padding:14px 16px;border-radius:12px;background:var(--soft)}
+.finger-setup h3{margin:0;font-size:14px;overflow-wrap:anywhere}
+dialog.compact .finger-setup p.sub{margin:0;line-height:1.65}
+dialog.compact .finger-setup #fingerStatus{margin:6px 0}
+#fingerStatus.ready{color:var(--mark)}
+.finger-setup .link{padding:0;font-size:13px}
+.finger-setup .link svg{width:14px}
+.finger-setup .password-field{margin-top:6px}
+.finger-setup .message{margin:0}
+.finger-setup .message:empty{display:none}
+.finger-prompt{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:10px;padding:12px;font-size:13px;line-height:1.6}
+.finger-prompt svg{color:var(--orange);width:24px;height:24px;flex:none}
+.finger-prompt button{flex:none}
