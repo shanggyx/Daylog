@@ -6,10 +6,10 @@ const {NtExecutable,NtExecutableResource,Data,Resource}=require('resedit')
 const {version}=require('./package.json')
 const build=require('./build.cjs')
 
-async function brand(stage){
+async function brand(stage,portable=false){
   const pngToIco=(await import('png-to-ico')).default
   const ico=await pngToIco(path.join(__dirname,'ui','icon.png'))
-  fs.writeFileSync(path.join(stage,'Daylog.ico'),ico)
+  if(!portable)fs.writeFileSync(path.join(stage,'Daylog.ico'),ico)
   const file=path.join(stage,'Daylog.exe')
   const exe=NtExecutable.from(fs.readFileSync(file))
   const res=NtExecutableResource.from(exe)
@@ -49,4 +49,5 @@ async function installer(){
       fs.rmSync(stage,{recursive:true,force:true,maxRetries:5})
   }
 }
-installer().catch(error=>{console.error(error);process.exitCode=1})
+module.exports={installer,brand}
+if(require.main===module)installer().catch(error=>{console.error(error);process.exitCode=1})

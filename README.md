@@ -166,4 +166,4 @@ smoke 通过离屏 Electron 窗口操作页面，使用临时用户目录和模�
 
 自 v0.8.4 起，版本对应 main 上的提交、同名 Git 标签和一个 GitHub Release。每个 Release 附安装版、便携版、源码（含文档、测试及构建脚本）、签名更新清单和 SHA-256 校验文件。运行时数据、测试截图、开发依赖目录及发布私钥均不在源码包内。
 
-维护者完成版本更新并提交后，运行 `npm run installer` 和 `node publish.cjs` 将本版归档到 `dist/releases/v版本号`。核对产物后运行 `node publish.cjs --publish` 推送至指定仓库并创建 Release。需要 Git、Windows tar、已授权的 GitHub CLI 和本机发布密钥。只想本地使用或开发时，运行 `npm ci` 后用 `npm start` 或 `npm run build`，无需发布密钥。
+维护者完成版本更新并提交后，运行 `node publish.cjs`，脚本在干净的 main 上重新生成安装包，并将本版归档到 `dist/releases/v版本号`。核对产物后运行 `node publish.cjs --publish` 推送至指定仓库并创建 Release。需要 Git、Windows tar、已授权的 GitHub CLI 和本机发布密钥。只想本地使用或开发时，运行 `npm ci` 后用 `npm start` 或 `npm run build`，无需发布密钥。
