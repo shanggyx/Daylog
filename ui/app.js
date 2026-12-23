@@ -320,12 +320,13 @@ function markdown(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-do]')
   if(!b)return
-  if((switching||restoring||saving||moving)&&!['min','max','close'].includes(b.dataset.do))return
+  if((switching||restoring||saving||moving)&&!['min','max','close','cancelUpdate'].includes(b.dataset.do))return
   if(['back','forward'].includes(b.dataset.do)){navigate(b.dataset.do).catch(fail);return}
   const previous=b.innerHTML
   if(b.dataset.do==='sync')b.textContent='同步中…'
+  if(b.dataset.do==='checkUpdate')b.textContent='正在检查…'
   b.disabled=true
-  act(b.dataset.do,b.dataset.val).catch(fail).finally(()=>{b.disabled=false;if(b.dataset.do==='sync')b.innerHTML=previous})
+  act(b.dataset.do,b.dataset.val).catch(fail).finally(()=>{b.disabled=false;if(['sync','checkUpdate'].includes(b.dataset.do))b.innerHTML=previous})
 })
 document.addEventListener('change',e=>{
   if(e.target.id==='date'&&e.target.value){stopModels();remember();date=e.target.value}

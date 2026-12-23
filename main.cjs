@@ -24,7 +24,54 @@ if(smoke){
 if(!app.requestSingleInstanceLock())app.quit()
 else {
 let win,auto,worker,accounts,num=0,transferring=false
-let installing=false,updateOffer=null
+const updater=require('./lib/update.cjs')
+const installed=app.isPackaged&&fs.existsSync(path.join(path.dirname(process.execPath),'Daylog.ico'))
+let installing=false,relaunching=false,updateOffer=null,checking,updateAbort,checkedAt=0,checkFailed=false
+function sendUpdate(status){
+  if(win&&!win.isDestroyed())win.webContents.send('daylog-update',status)
+}
+function summaryOfUpdate(){
+  if(!updateOffer)return null
+  const {version,bytes,setup}=updateOffer
+  return {version,bytes,source:setup?'本机目录':'GitHub Releases'}
+}
+function fetchUpdate(url,options){
+  return session.fromPartition('daylog-updates').fetch(url,options)
+}
+async function checkUpdates(){
+  if(installing)throw Error('更新正在安装')
+  if(!checking)checking=(async()=>{
+    const current=app.getVersion()
+    if(smoke)updateOffer=updater.check(current)
+    else {
+      const online=await updater.online(fetchUpdate,current)
+      if(!installing)updateOffer=online
+    }
+    const result=summaryOfUpdate()
+    checkedAt=Date.now()
+    checkFailed=false
+    sendUpdate({offer:result,checkedAt,checkFailed})
+    return result
+  })().catch(e=>{
+    checkFailed=true
+    sendUpdate({offer:summaryOfUpdate(),checkedAt,checkFailed})
+    throw e
+  }).finally(()=>{checking=null})
+  return checking
+}
+async function manualCheck(){
+  if(!installed)throw Error('请使用 Windows 安装版检查更新')
+  try{return await checkUpdates()}
+  catch{
+    let local
+    try{local=updater.check(app.getVersion())}catch{}
+    if(!local||installing||updateOffer&&updater.newer(updateOffer.version,local.version))
+      throw Error('无法验证 GitHub 最新版本，请检查网络后重试')
+    updateOffer=local
+    sendUpdate({offer:summaryOfUpdate(),checkedAt,checkFailed:true})
+    return summaryOfUpdate()
+  }
+}
 let connection=null,folders={},removal=null,hub,allowAudioUntil=0
 const {TaskHub}=require('./lib/tasks.cjs')
 const {safeLink}=require('./lib/t3.cjs')
@@ -49,7 +96,7 @@ function center(){
   })
   return hub=new TaskHub(accounts.file(),safeStorage,{desktop,key:accounts.master})
 }
-function detach(){updateOffer=null;hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
+function detach(){hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
 app.on('before-quit',detach)
 async function stopWorkspace(){
   folders={}
@@ -179,21 +226,36 @@ async function handle(action,arg) {
     }
     case 'relocate':return relocate()
     case 'saveAttachment':return saveAttachment(arg.id)
-    case 'checkUpdate':case 'installUpdate':{
-      if((smoke&&action==='installUpdate')||!app.isPackaged||!fs.existsSync(path.join(path.dirname(process.execPath),'Daylog.feed')))throw Error('请使用 Windows 安装版检查更新')
-      const updater=require('./lib/update.cjs')
-      const release=updater.check(app.getVersion())
-      if(action==='checkUpdate'){
-        updateOffer=release
-        return release?{version:release.version,bytes:release.bytes}:null
-      }
-      if(!release||!updateOffer||release.sha256!==updateOffer.sha256||release.version!==updateOffer.version||arg!==release.version)throw Error('版本已变化，请重新检查')
+    case 'checkUpdate':return manualCheck()
+    case 'installUpdate':{
+      if(smoke||!installed)throw Error('请使用 Windows 安装版更新')
+      const release=updateOffer
+      if(!release||arg!==release.version||checking)throw Error('版本已变化，请重新检查')
       if(accounts.active!==1||transferring||models.current||hub?.db.prepare("SELECT 1 FROM delegation WHERE status IN ('queued','running','starting','waiting','reviewing','localRunning') LIMIT 1").get())throw Error('请先完成正在运行的任务')
       installing=true
+      let ready
       try{
-        await updater.launch(release,app)
+        if(release.setup){
+          ready=updater.check(app.getVersion())
+          if(ready?.version!==release.version||ready.sha256!==release.sha256)throw Error('版本已变化，请重新检查')
+        }else{
+          updateAbort=new AbortController()
+          ready=await updater.download(fetchUpdate,release,app.getPath('temp'),percent=>sendUpdate({percent}),updateAbort.signal)
+          if(updateAbort.signal.aborted)throw Error('下载已取消')
+          updateAbort=null
+        }
+        if(accounts.expired()||!accounts.user)throw Error('登录已过期，请重新登录后更新')
+        await updater.launch(ready,app)
+        relaunching=true
         app.quit()
-      }catch(e){installing=false;throw e}
+      }catch(e){
+        installing=false
+        const cancelled=updateAbort?.signal.aborted
+        updateAbort=null
+        updater.discard(ready)
+        if(cancelled)throw Error('下载已取消')
+        throw e
+      }
       return
     }
     case 'modelGuide':{
@@ -314,8 +376,7 @@ app.whenReady().then(async()=>{
   if(!smoke&&process.argv.includes('--migrate-storage')){app.exit(root===home?2:0);return}
   accounts=new Accounts(root,safeStorage,Date.now,smoke?undefined:()=>require('./lib/fingerprint.cjs').verifyFingerprint(win))
   app.setAppUserModelId('local.daylog.manager')
-  const installed=!smoke&&fs.existsSync(path.join(path.dirname(process.execPath),'Daylog.ico'))
-  auto=startup(smoke?path.join(app.getPath('userData'),'Startup'):path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs/Startup'),shell,installed?process.execPath:undefined)
+  auto=startup(smoke?path.join(app.getPath('userData'),'Startup'):path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs/Startup'),shell,installed&&!smoke?process.execPath:undefined)
   protocol.handle('daylog-media',req=>serveMedia(req,accounts,request))
   session.defaultSession.setPermissionCheckHandler((wc,perm,origin,detail)=>wc===win?.webContents&&perm==='media'&&detail.mediaType==='audio'&&Date.now()<allowAudioUntil)
   session.defaultSession.setPermissionRequestHandler((wc,perm,cb,detail)=>{
@@ -324,7 +385,10 @@ app.whenReady().then(async()=>{
   })
   win=new BrowserWindow({width:1240,height:840,minWidth:965,minHeight:710,frame:false,show:false,backgroundColor:'#fafaf9',icon:path.join(__dirname,'ui/icon.png'),webPreferences:{offscreen:smoke,preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
   win.setMenu(null)
-  win.on('close',e=>{if(transferring||accounts.changing)e.preventDefault()})
+  win.on('close',e=>{
+    if(transferring||accounts.changing||installing&&!relaunching)e.preventDefault()
+    updateAbort?.abort()
+  })
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',(e,url)=>{if(url!==win.webContents.getURL())e.preventDefault()})
   const sendSize=()=>win.webContents.send('daylog-size',win.isMaximized())
@@ -339,6 +403,7 @@ app.whenReady().then(async()=>{
   ipcMain.handle('daylog',async(e,action,arg,generation)=>{
     if(e.senderFrame!==win.webContents.mainFrame)throw Error('无效的请求')
     try{
+      if(action==='cancelUpdate'&&updateAbort){updateAbort.abort();return {}}
       if(installing)throw Error('正在安装更新')
       if(action==='size')return {data:win.isMaximized()}
       if(['min','max','close'].includes(action))return {data:await handle(action,arg)}
@@ -351,6 +416,17 @@ app.whenReady().then(async()=>{
   powerMonitor.on('resume',checkExpiry)
   win.on('focus',checkExpiry)
   win.on('closed',()=>{clearInterval(expiryCheck);powerMonitor.off('resume',checkExpiry)})
+  if(installed&&!smoke){
+    const tick=updater.schedule(checkUpdates)
+    const interval=setInterval(tick,60000)
+    interval.unref()
+    powerMonitor.on('resume',tick)
+    win.on('closed',()=>{clearInterval(interval);powerMonitor.off('resume',tick)})
+    win.webContents.on('did-finish-load',()=>{
+      sendUpdate({offer:summaryOfUpdate(),checkedAt,checkFailed})
+      void tick()
+    })
+  }
   await win.loadFile(path.join(__dirname,'ui/index.html'))
   if(smoke)await require('./tests/smoke.cjs')({win,app,auto,request,accounts,checkExpiry})
   else win.show()

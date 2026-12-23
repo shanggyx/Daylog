@@ -125,7 +125,7 @@ header{padding-right:14px}
 #mode button{white-space:nowrap}
 @media(max-width:1120px){.search{width:200px}.arrows{margin-right:8px}.profile{margin-left:4px;max-width:105px}.win{margin-left:6px}}
 /* Account access */
-.starting aside,.locked aside,.locked header>:not(.grow,.win),.starting header>:not(.grow,.win),.starting main{display:none}
+.starting aside,.locked aside,.locked header>:not(.grow,.win,#upgrade),.starting header>:not(.grow,.win),.starting main{display:none}
 .locked main{display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 52% 100%,#fff0e0,transparent 64%),#faf9f7}
 .locked header,.starting header{border:0;background:#faf9f7}
 .login-card{width:min(430px,95%);background:white;border-radius:21px;overflow:hidden;border:1px solid #ede7df;box-shadow:0 16px 50px #6436130c;align-self:center}
@@ -175,3 +175,8 @@ figure img,figure video{display:block;width:100%;max-height:45vh;object-fit:cont
 figcaption{font-size:12px;color:var(--muted);display:flex;gap:5px;padding:5px 2px;white-space:nowrap}
 dialog .actions{flex-wrap:wrap}
 @media(max-width:1120px){.units button{padding-inline:7px}.dates button{padding:4px}.bar h1{font-size:22px}.engine .flex{flex-wrap:wrap}.engine .grow{min-width:200px}.bar{row-gap:10px}}
+
+#upgrade button{background:var(--pale);color:var(--orange);padding:5px 10px;margin-right:10px;font-weight:600}
+#upgrade button:hover{box-shadow:inset 0 0 0 1px currentColor}
+#upgrade svg{width:16px;height:16px}
+#updateProgress{color:var(--orange);font-variant-numeric:tabular-nums}

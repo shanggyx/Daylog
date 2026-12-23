@@ -30,6 +30,12 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry})=>{
   }
   await until('document.querySelector(".locked #credentials[data-method=register]")')
   await capture('register')
+  const offer={version:'99.0.1',bytes:1024,source:'GitHub Releases'}
+  wc.send('daylog-update',{offer,checkedAt:Date.now()})
+  await until('document.querySelector("[data-do=showUpdate]")?.offsetWidth')
+  await click('showUpdate')
+  await until('document.querySelector("#toast").textContent.includes("登录")')
+  assert.ok(await js('window.daylog.call("installUpdate","99.0.1",sessionInfo.generation).then(r=>r.error?.includes("登录"))'))
   assert.ok(await js('window.daylog.call("query",{},sessionInfo.generation).then(r=>r.error?.includes("登录"))'))
   const {Store}=require('../lib/core.cjs')
   const seed=new Store(path.join(app.getPath('userData'),'daylog.sqlite'))
@@ -464,6 +470,14 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry})=>{
   await click('nav','releases')
   await until('document.querySelectorAll(".release").length>=4')
   await capture('releases')
+  wc.send('daylog-update',{offer,checkedAt:Date.now()})
+  await until('document.querySelector("#updateStatus").textContent.includes("上次检查")')
+  await click('showUpdate')
+  await until('document.querySelector("dialog").innerText.includes("GitHub Releases")')
+  assert.equal(await js('document.querySelector("[data-do=installUpdate]").dataset.val'),offer.version)
+  await click('dismiss')
+  wc.send('daylog-update',{offer:null,checkedAt:Date.now()})
+  await until('!document.querySelector("[data-do=showUpdate]")')
   if(fs.existsSync(path.join(path.dirname(process.execPath),'Daylog.feed'))){
     await click('checkUpdate')
     await until('document.querySelector("#toast").textContent.includes("最新版本")||document.querySelector("[data-do=installUpdate]")')

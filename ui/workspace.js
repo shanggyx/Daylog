@@ -90,7 +90,7 @@ async function changeLocation(){
 document.addEventListener('cancel',e=>{if(moving)e.preventDefault()},true)
 function releaseView(){
   return heading('更新日志',btn('checkUpdate',icon('refresh-cw')+'检查更新','primary')+btn('nav',icon('settings-2')+'设置','outline','settings'))+
-    '<div class="timeline">'+releases.map((r,i)=>`<section class="release card">
+    '<p class="sub" id="updateStatus">'+esc(updateStatus)+'</p><div class="timeline">'+releases.map((r,i)=>`<section class="release card">
     <div class="flex"><span class="version">v${r.version}</span>${i===0?'<span class="latest">当前版本</span>':''}</div>
     <h2>${esc(r.title)}</h2>${[['features','新增功能','plus-circle'],['fixes','问题修复','check-circle-2']].map(([key,t,ic])=>'<h3 class="flex">'+icon(ic)+t+'</h3><ul>'+r[key].map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>').join('')}</section>`).join('')+'</div>'
 }
@@ -188,21 +188,53 @@ async function sendChat(){
     else refreshWarning().catch(fail)
   }
 }
+let availableUpdate,updateStatus=""
+window.daylog.onUpdate(status=>{
+  if('offer' in status&&$('#upgrade')){
+    availableUpdate=status.offer
+    updateStatus=status.checkFailed?'GitHub 检查失败，稍后自动重试':status.checkedAt?'上次检查 GitHub · '+new Date(status.checkedAt).toLocaleString():'正在检查 GitHub 更新…'
+    if($('#updateStatus'))$('#updateStatus').textContent=updateStatus
+    $('#upgrade').innerHTML=availableUpdate?btn('showUpdate',icon('download')+'新版 v'+esc(availableUpdate.version)):''
+    draw()
+  }
+  if(status.percent===100)modal.querySelector('[data-do=cancelUpdate]')?.remove()
+  if('percent' in status&&$('#updateProgress'))
+    $('#updateProgress').textContent=status.percent===100?'正在校验安装包…':'正在下载更新 · '+status.percent+'%'
+})
+function showUpdate(release){
+  if(!release)return notify('已是最新版本 · v'+releases[0].version)
+  if(!sessionInfo?.name)return notify('请登录后点击新版按钮，更新并重启拾光')
+  dialog('有可用更新','<div class="impact-name">'+icon('package')+'<div><b>拾光 Daylog · v'+esc(release.version)+'</b><p class="sub">'+esc(release.source)+' · '+sizeText(release.bytes)+' · 清单签名已验证</p></div></div><p>更新后自动重启，保留账户、记录、附件和设置。请先保存未发送的草稿。</p>',
+    btn('dismiss','稍后','outline')+btn('installUpdate','更新并重启','primary',release.version))
+}
 async function workspaceAction(a,v){
   switch(a){
     case 'fingerprintLogin':return switchAccount('fingerprintLogin',{name:v})
     case 'bindFinger':return fingerprintDialog()
     case 'removeFingerprint':sessionInfo=await call(a);break
+    case 'cancelUpdate':return call('cancelUpdate')
+    case 'showUpdate':return showUpdate(availableUpdate)
     case 'checkUpdate':{
       const release=await call('checkUpdate')
-      if(!release)return notify('已是本机发布目录中的最新版本 · v'+releases[0].version)
-      dialog('有可用更新','<div class="impact-name">'+icon('package')+'<div><b>拾光 Daylog · v'+esc(release.version)+'</b><p class="sub">本机发布目录 · '+sizeText(release.bytes)+' · 清单签名已验证</p></div></div><p>将校验安装包并重启拾光。账户、记录、附件和设置会保留。请先保存未发送的草稿。</p>',
-        btn('dismiss','稍后','outline')+btn('installUpdate','更新并重启','primary',release.version))
+      if(modal.open&&modal.querySelector('[data-do=checkUpdate]'))modal.close()
+      if(!modal.open)showUpdate(release)
       return
     }
-    case 'installUpdate':
+    case 'installUpdate':{
       if(chatJob||modelJob||moving||saving||voiceSession)return notify('请先完成正在进行的操作')
-      return call('installUpdate',v)
+      if(jobDraft.trim()||submitting||identifying)return notify('请先处理任务中心的草稿')
+      if([...draftsByThread.values()].some(t=>t?.trim())||[...chatFiles.values()].some(f=>f.length))return notify('请先处理 AI 对话中的草稿和附件')
+      const block=e=>e.preventDefault()
+      modal.addEventListener('cancel',block)
+      saving=true
+      dialog('正在更新拾光','<p id="updateProgress" role="status">正在准备安装包…</p><p class="sub">安装完成后将自动重启。</p>',btn('cancelUpdate','取消下载','outline'))
+      modal.querySelector('button').remove()
+      try{await call('installUpdate',v)}
+      catch(e){
+        dialog('未完成更新','<p>'+esc(e.message)+'</p>',btn('checkUpdate','重新检查','primary'))
+      }finally{saving=false;modal.removeEventListener('cancel',block)}
+      return
+    }
     case 'toolHelp':{
       const example=JSON.stringify({api:1,id:'my-tidy',name:'去重排序',kind:'tool',version:'1.0.0',adapter:'pipeline',steps:['dedupe','sort']},null,2)
       dialog('导入文本工具','<p>复制示例，保存为 UTF-8 编码的 .json 文件。修改 id 和名称，按执行顺序填写 steps，最多 8 步。导入后立即启用。</p><pre>'+esc(example)+'</pre><p class="sub">'+state.tools.map(([id,name])=>esc(id)+' · '+esc(name)).join('　')+'</p>',

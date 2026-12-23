@@ -42,7 +42,7 @@ async function bundle(head){
     fs.writeFileSync(path.join(temp,'notes.md'),['## '+notes.title,'','### 新增功能',...notes.features.map(t=>'- '+t),'','### 问题修复',...notes.fixes.map(t=>'- '+t),'','### Windows x64',
       '- 安装版请下载 '+files[0]+'，免安装版请下载 portable ZIP 并完整解压。',
       '- source ZIP 包含源码、测试和文档。可用 SHA256SUMS.txt 核对下载文件。',
-      '- 安装包未附 Windows 代码签名。应用内更新检查本机目录，签名清单为 latest.json。',''].join('\n'))
+      '- 安装包未附 Windows 代码签名。安装版自动检查 GitHub 更新。0.8.4 及更早版本请先运行一次新版安装包原地升级。',''].join('\n'))
     fs.mkdirSync(path.dirname(dir),{recursive:true})
     assertClean(head)
     fs.renameSync(temp,dir)
