@@ -117,18 +117,51 @@ test('real encrypted worker: opt-in history, session-only browser, live tool ins
 })
 
 
-test('exclusive browser lock gives actionable read-only retry and never snapshots history',t=>{
+test('locked History on Windows reads only stable committed data without disk copies', {skip:process.platform!=='win32'},t=>{
   const {root}=setup(t)
   const {browser}=require('../lib/plugins.cjs')
   const file=path.join(root,'History'),db=new DatabaseSync(file)
   try{
-    db.exec('CREATE TABLE urls(id,title,url);CREATE TABLE visits(id,visit_time,url);BEGIN EXCLUSIVE')
-    assert.throws(()=>browser(file),/完全退出后重试同步/)
-    db.exec('ROLLBACK')
-    assert.deepEqual(browser(file),[])
+    db.exec(`PRAGMA journal_mode=PERSIST; PRAGMA locking_mode=EXCLUSIVE;
+      CREATE TABLE urls(id,title,url);CREATE TABLE visits(id,visit_time,url);
+      INSERT INTO urls VALUES(1,'本地测试','https://example.org/a?token=abcdef');
+      INSERT INTO visits VALUES(1,11644473601000000,1); BEGIN EXCLUSIVE;
+      INSERT INTO visits VALUES(2,11644473602000000,1)`)
+    const files=fs.readdirSync(root)
+    const before=fs.readFileSync(file)
+    const rows=browser(file)
+    assert.equal(rows.length,1)
+    assert.equal(rows[0].title,'本地测试')
+    assert.equal(rows[0].detail,'https://example.org/a?token=REDACTED')
+    assert.deepEqual(fs.readFileSync(file),before)
+    assert.deepEqual(fs.readdirSync(root),files)
+    db.exec('COMMIT')
+    assert.equal(browser(file).length,2)
+    db.exec('BEGIN EXCLUSIVE; DELETE FROM visits; ROLLBACK')
+    assert.equal(browser(file).length,2)
   }finally{db.close()}
 })
-
+test('locked WAL and a nonzero rollback journal are never read as a standalone database', {skip:process.platform!=='win32'},t=>{
+  const {root}=setup(t)
+  const {browser}=require('../lib/plugins.cjs')
+  const file=path.join(root,'History'),db=new DatabaseSync(file)
+  try{
+    db.exec('CREATE TABLE urls(id,title,url); CREATE TABLE visits(id,visit_time,url); BEGIN EXCLUSIVE')
+    for(const suffix of ['-journal','-wal']){
+      fs.writeFileSync(file+suffix,Buffer.alloc(512,1),{flag:'wx'})
+      try{assert.throws(()=>browser(file),/正在写入/)}
+      finally{fs.unlinkSync(file+suffix)}
+    }
+    db.exec('ROLLBACK; PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL; BEGIN EXCLUSIVE; INSERT INTO visits VALUES(1,11644473601000000,1)')
+    assert.throws(()=>browser(file),/正在写入/)
+    db.exec('ROLLBACK')
+  }finally{db.close()}
+})
+test('missing browser history has a distinct error and is never created',t=>{
+  const file=path.join(setup(t).root,'missing')
+  assert.throws(()=>require('../lib/plugins.cjs').browser(file),/找不到浏览器历史/)
+  assert.ok(!fs.existsSync(file))
+})
 
 const dayMs=86400000
 test('quick login renews the original duration across restarts, viewing the login page does not',async t=>{

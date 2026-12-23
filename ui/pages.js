@@ -17,7 +17,7 @@ function pluginView(){
     const {id,name}=p,s=state.sources[id]||{},on=enabled(p),summary=on&&s.summarize!==false,n=sourceCounts[id]||0
     const detail=(['chrome','edge'].includes(id)?'只读链接 · ':'')+(s.path||builtins[id]||'从 JSON 数组文件读取活动')
     const head='<div class="flex source-name">'+badge(id)+'<div class="grow"><h3>'+esc(name)+(p.kind?' <small>扩展</small>':'')+'</h3><div class="sub clip" title="'+esc(detail)+'">'+esc(detail)+'</div></div></div>'
-    const status=on?'<span class="source-live">'+(s.error?'读取失败':s.last?'上次同步 '+dateText(s.last)+' '+time(s.last):'已连接')+'</span>':s.path?'<span class="sub">同步已暂停</span>':''
+    const status=on?'<span class="source-live">'+(s.error?(n?'同步失败，保留已加载记录':'同步失败'):s.last?'上次同步 '+dateText(s.last)+' '+time(s.last):'已连接')+'</span>':s.path?'<span class="sub">同步已暂停</span>':''
     const records=n?btn('sourceHistory','查看已加载的 '+n+' 条'+icon('chevron-right'),'link',id):'<span class="sub">本次未加载</span>'
     const toggle=btn('toggle',on?'暂停同步':s.path?'恢复同步':icon('plus')+'连接',on||s.path?'outline':'connect',id)
     return '<article class="source-row"><div class="flex">'+head+grow+(on?btn('syncOne',icon('refresh-cw')+'同步','outline',id):'')+toggle+'</div>'+
