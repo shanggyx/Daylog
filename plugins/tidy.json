@@ -1,0 +1,13 @@
+{
+  "id": "tidy-list",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "整理清单",
+  "kind": "tool",
+  "adapter": "pipeline",
+  "steps": [
+    "whitespace",
+    "dedupe",
+    "sort"
+  ]
+}

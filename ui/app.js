@@ -1,0 +1,374 @@
+'use strict'
+const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const icon=name=>'<i data-lucide="'+esc(name)+'"></i>'
+const btn=(act,content,cls='',val='')=>`<button class="${cls}" data-do="${act}" data-val="${esc(val)}">${content}</button>`
+const grow='<div class="grow"></div>'
+const homeDate=()=>{const d=new Date();return [d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')}
+const pad=n=>String(n).padStart(2,'0')
+const time=ts=>new Date(ts).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
+const dateText=ts=>new Date(ts).toLocaleDateString('zh-CN',{month:'short',day:'numeric'})
+const colors={git:['git-branch','#e96947'],code:['code-xml','#488de8'],chrome:['chrome','#2ba480'],edge:['globe','#2faec0'],note:['notebook-pen','#eba532'],folder:['folder','#9c77cf']}
+const badge=(id,i,c)=>{const [name,tone]=colors[id]||[i||'puzzle',c||'#9871ce'];return `<span class="badge" style="--tone:${tone};--tint:${tone}17">${icon(name)}</span>`}
+const empty=msg=>'<div class="empty">'+icon('inbox')+msg+'</div>'
+const navList=[['history','history','历史记录'],['center','workflow','任务中心'],['chat','messages-square','AI 对话'],['tools','blocks','工具箱'],['plugins','puzzle','数据源与插件']]
+let state,view='home',date=homeDate(),unit='day',data,seq=0,activeTool
+const filters={all:true,q:'',source:'',exact:false,page:0,included:false}
+async function call(action,arg){
+  const result=await window.daylog.call(action,arg,sessionInfo?.generation)
+  if(result.error)throw Error(result.error)
+  return result.data
+}
+function notify(message){
+  const el=modal.open?modal.querySelector('.message'):$('#toast')
+  el.textContent=message
+  clearTimeout(el.timer)
+  el.timer=setTimeout(()=>el.textContent='',3500)
+}
+function fail(e){notify(e.message||String(e))}
+function draw(){lucide.createIcons()}
+function dialog(title,content,actions=''){
+  modal.innerHTML=`<div class="cardhead"><h2>${esc(title)}</h2>${grow}${btn('dismiss',icon('x'))}</div>${content}<div class="message"></div><div class="actions">${actions}</div>`
+  if(!modal.open)modal.showModal()
+  draw()
+}
+function sidebar(){
+  $('#nav').innerHTML=`<div class="brand"><img src="icon.png" alt=""><b>拾光</b><span>Daylog</span></div>
+    ${btn('note',icon('plus')+'新建随手记<kbd>Ctrl N</kbd>','new')}
+    ${navList.map(([id,i,label],n)=>(n===3?'<small>管理</small>':'')+btn('nav',icon(i)+label,(id===view||id==='history'&&view==='home')?'active':'',id)).join('')}
+    ${grow}
+    ${btn('nav',icon('settings-2')+'设置',view==='settings'?'active':'','settings')}
+    ${btn('nav',icon('history')+'更新日志<kbd>v'+releases[0].version+'</kbd>',view==='releases'?'active':'','releases')}
+    <div class="local">${badge('','hard-drive','#54866a')}<div><b>本地存储</b><div class="sub">仅保存在这台设备</div></div></div>`
+  $('#mode').replaceChildren()
+}
+function dates(){return periodPicker()}
+function heading(title,more=''){
+  return '<div class="bar"><h1>'+title+'</h1>'+grow+more+'</div>'
+}
+const cardTitle=(title,more='')=>'<div class="cardhead"><h2>'+title+'</h2>'+grow+more+'</div>'
+const syncBtn=()=>btn('sync',icon('refresh-cw')+'同步记录','outline')
+function rows(items,full=false){
+  return items.map((r,i)=>btn('detail',badge(r.source)+
+    `<div class="grow"><b class="clip">${esc(r.title)}</b><div class="sub clip">${esc(r.name)}${r.attachments?.length?' · 附件 '+r.attachments.length:''}${r.disabled||r.omitted?' · 不参与总结':''}${r.detail?'　·　'+esc(r.detail):''}</div></div><span class="time">${full?dateText(r.ts)+' ':''}${time(r.ts)}</span>${icon('chevron-right')}`,'line',i)).join('')||empty('此处暂无活动')
+}
+function home(){
+  const r=data.report,s=r.sources,when=new Date(date+'T00:00:00')
+  return workBar('整体概览')+
+  `<div class="hero">
+    <div class="label flex">${icon('sunrise')}${unit==='day'?dateText(when)+'　星期'+'日一二三四五六'[when.getDay()]:r.date}</div>
+    <h2>${unit==='day'&&date===homeDate()?'今日工作摘要':({live:'实时工作摘要',hour:'小时工作摘要',day:'当日工作摘要',week:'本周工作摘要',month:'本月工作摘要',year:'年度工作摘要'})[unit]}</h2>
+    <p>${esc(r.summary)}</p>
+    <div class="flex">${r.count?btn('copyReport',icon('copy')+'复制摘要','primary')+btn('export',icon('download')+'导出 Markdown','outline'):btn('nav','连接应用'+icon('arrow-up-right'),'primary','plugins')}</div>
+  </div>
+  ${modelPanel()}
+  <div class="grid">
+    <div class="card">${cardTitle('最近活动　<span class="count">'+r.count+' 条</span>',btn('periodHistory','查看本期记录'+icon('chevron-right'),'link'))}
+      ${rows(data.rows.slice(0,6),unit!=='day')}</div>
+    <div class="stack">
+      <div class="card">${cardTitle('来源分布',btn('nav','管理来源'+icon('chevron-right'),'link','plugins'))}
+      ${!s.length?empty('尚未接入活动'): `<div class="distribution">${s.map(g=>'<div style="flex:'+g.count+';background:'+(colors[g.id]?.[1]||'#9871ce')+'"></div>').join('')}</div>`+
+      s.map(g=>`<button class="flex stat" data-do="periodHistory" data-val="${esc(g.id)}"><span class="dot" style="--tone:${colors[g.id]?.[1]||'#9871ce'}"></span><span class="grow clip">${esc(g.name)}</span><span>${g.count} 条</span><span class="sub">${Math.round(g.count/r.count*100)}%</span>${icon("chevron-right")}</button>`).join('')}</div>
+      <div class="card">${cardTitle('常用操作')}
+      <div class="quick">${btn('note',icon('notebook-pen')+'随手记')}${btn('nav',icon('workflow')+'委派任务','','center')}${btn('nav',icon('message-circle')+'AI 对话','','chat')}</div></div>
+    </div>
+  </div>${r.count?reports():''}`
+}
+function historyView(){
+  return workBar('历史记录',true)+
+    '<div class="flex filter-meta"><div class="seg">'+btn('scope','全部时间',filters.all?'sel':'','all')+btn('scope','按时段',!filters.all?'sel':'','period')+'</div>'+
+    btn('includeFilter',icon(filters.included?'check-square':'square')+'只看参与总结的记录',filters.included?'participating outline':'outline')+grow+btn('resetFilters',icon('rotate-ccw')+'重置筛选','link')+'</div>'+
+    `<div class="filter"><input type="search" id="query" placeholder="搜索标题、详情、应用名称" maxlength="150" value="${esc(filters.q)}">
+    <div class="seg">${btn('exact','模糊搜索',!filters.exact?'sel':'','0')}${btn('exact','精确匹配',filters.exact?'sel':'','1')}</div>
+    <select id="source"><option value="">全部来源</option>${Object.entries({...state.labels,...Object.fromEntries(state.plugins.filter(p=>p.kind==='source').map(p=>[p.id,p.name]))}).map(([id,name])=>`<option value="${id}" ${filters.source===id?'selected':''}>${esc(name)}</option>`).join('')}</select></div>
+    <div id="matches" class="card">${cardTitle('找到 '+data.total+' 条记录','<span class="sub">'+(filters.exact?'完整字段匹配，忽略大小写':'支持按顺序跳字搜索')+'</span>')}
+    ${data.total?rows(data.rows,true):empty('没有符合条件的记录')+btn('resetFilters','清除筛选','outline')+btn('nav','管理数据源','link','plugins')}
+    <div class="pager">${filters.page?btn('page','上一页','outline',-1):''}${data.total>40?'第 '+(filters.page+1)+' 页':''}${(filters.page+1)*40<data.total?btn('page','下一页','outline',1):''}</div></div>`
+}
+function reports(){
+  const r=data.report
+  return `<details class="card recap"><summary>${esc(r.heading)} · ${r.days} 个活跃日 · 按来源查看</summary>
+    ${r.sources.map(g=>`<div class="flex recap-item">${badge(g.id)}<div class="grow"><b>${esc(g.name)} · ${g.count} 条</b>
+      <div class="prose muted">${g.titles.map(t=>'• '+esc(t)).join('\n')}</div></div>${btn('periodHistory','查看记录'+icon('chevron-right'),'link',g.id)}</div>`).join('')}</details>
+      ${r.daily.length?'<h2 class="section">每日回顾</h2><div class="card">'+r.daily.map(b=>`<div class="flex recap-item"><span class="time">${b.date}　${b.count} 条</span><div class="grow prose">${esc(b.highlights.join('、'))}</div>${btn('onDay','查看'+icon('chevron-right'),'link',b.date)}</div>`).join('')+'</div>':''}
+      <p class="sub section">按本地自然日统计，周一为每周第一天。每个来源展示最近 3 个不同标题。</p>`
+}
+function toolkit(){
+  const all=[['transfer','移动文件夹','folder-input','指定位置，由 Windows 完成移动'],['startup','开机自启','power','选择登录时启动的应用'],...state.tools]
+  return toolManager()+'<div class="toolgrid">'+all.map(([id,t,i,d],n)=>btn('tool',badge('',i,['#ed682e','#528ae1','#349780','#9462d3'][n%4])+`<div class="grow"><h3>${esc(t)}</h3><div class="sub">${d}</div></div>`,'card',id)).join('')+'</div>'
+}
+const past=[],future=[]
+let restoring=false
+function position(){
+  return {view,date,unit,hour,pluginTab,tab:settingsTab,thread:threadId,filters:{...filters},scroll:main.scrollTop}
+}
+function navButtons(){
+  $('[data-do=back]').disabled=!past.length
+  $('[data-do=forward]').disabled=!future.length
+}
+function remember(){
+  past.push(position())
+  if(past.length>80)past.shift()
+  future.length=0
+  navButtons()
+}
+function resetRoutes(){
+  past.length=future.length=0
+  navButtons()
+}
+async function navigate(direction){
+  if(!sessionInfo||sessionInfo.locked||switching||restoring||moving)return
+  if(modal.open){if(!saving&&direction==='back')modal.close();return}
+  const [from,to]=direction==='back'?[past,future]:[future,past]
+  if(!from.length)return
+  stopModels()
+  to.push(position())
+  const entry=from.pop()
+  pluginTab=entry.pluginTab||'sources';settingsTab=entry.tab;threadId=entry.thread
+  view=entry.view;date=entry.date;unit=entry.unit;hour=entry.hour
+  Object.assign(filters,entry.filters)
+  composing=false
+  navButtons()
+  restoring=true
+  try{await render(false,entry.scroll)}finally{restoring=false}
+}
+async function render(focus=false,scroll){
+  clearTimeout(debounce)
+  const n=++seq
+  if(!engine){engine=await call('modelRead');profilesCache=await call('profileList')}
+  const st=await call('state')
+  if(n!==seq)return
+  if(state&&st.demo!==state.demo)resetRoutes()
+  state=st
+  applyTheme(st.theme)
+  if(view==='plugins'){
+    const counts=await call('sourceCounts')
+    if(n!==seq)return
+    sourceCounts=counts
+  }
+  if(['settings','chat','center'].includes(view)){
+    const extra=await workspaceData(view)
+    if(n!==seq)return
+    if(view==='chat'&&!extra.active)threadId=''
+    workspace=extra
+  }
+  if(view==='history'&&filters.source&&!Object.hasOwn(st.labels,filters.source)&&!st.plugins.some(p=>p.id===filters.source))filters.source=''
+  if(['home','history'].includes(view)){
+    const result=await call('query',{date,unit,hour,history:view==='history',...(view==='history'?filters:{})})
+    if(n!==seq)return
+    if(view==='history'&&filters.page>0&&!result.rows.length){
+      filters.page=Math.max(0,Math.ceil(result.total/40)-1)
+      return render(focus,scroll)
+    }
+    data=result
+  }
+  sidebar()
+  main.classList.toggle('chat-mode',view==='chat')
+  main.innerHTML='<div class="wrap">'+({home,center:centerView,chat:chatView,settings:settingsView,releases:releaseView,history:historyView,tools:toolkit,plugins:pluginView})[view]()+'</div>'
+  if(document.body.classList.contains('preview-only'))for(const row of main.querySelectorAll('.line'))row.disabled=true
+  draw()
+  if(view==='chat'){syncChatScroll();showChatFiles()}
+  centerMount()
+  refreshWarning().catch(fail)
+  if(scroll!==undefined)main.scrollTop=scroll
+  if(focus&&$('#query')){const input=$('#query');input.focus();input.setSelectionRange(input.value.length,input.value.length)}
+}
+function go(id,save=true){
+  if(save&&id===view){
+    if(id==='history')$('#query')?.focus()
+    return
+  }
+  stopModels()
+  if(save)remember()
+  composing=false
+  view=id;main.scrollTop=0
+  if(view==='history') Object.assign(filters,{q:'',page:0,source:'',all:true,included:false})
+  return render(view==='history')
+}
+function startupDialog(items){
+  dialog('开机自启',`<p class="muted">当前 Windows 用户登录时运行。只管理通过拾光添加的程序。</p>${items.map(a=>`<div class="line"><div class="grow"><p class="prose">${esc(a.target)}</p>${a.exists?'':'<span class="danger">文件已失效</span>'}</div>${btn('removeAuto','移除','outline',a.target)}</div>`).join('')||empty('尚未添加启动应用')}`,btn('addAuto',icon('plus')+'选择应用','primary'))
+}
+async function act(a,v){
+  if(voiceSession&&['logout','register','note','modelSettings','account','nav','newChat','selectThread','jobFromChat'].includes(a))voiceSession.cancel()
+  if(chatJob&&['logout','register','account','moveData','editProfile'].includes(a))return notify('请先停止对话生成或等待回复完成')
+  switch(a){
+    case 'min':case 'max':case 'close':return call(a)
+    case 'back':case 'forward':return navigate(a)
+    case 'savedLogin':return switchAccount('useSaved',{name:v})
+    case 'resetPage':return resetPage()
+    case 'loginPage':return loginPage()
+    case 'recoveryDialog':return recoveryDialog()
+    case 'rememberSettings':return rememberDialog()
+    case 'forgetPassword':sessionInfo=await call(a);break
+    case 'loadSaved':await call('loadSaved',{});generated.clear();break
+    case 'authorizeSource':await call('connectSource',v);modal.close();notify('已连接，按需点击同步');break
+    case 'installTool':case 'updateTool':{
+      const name=await call(a,{id:v})
+      if(name&&modal.open)modal.close()
+      if(name)notify(name+(a==='installTool'?' 已启用':' 已更新'))
+      break
+    }
+    case 'switchUser':return openSwitch()
+    case 'account':return openAccount()
+    case 'register':return openRegistration()
+    case 'logout':return switchAccount('logout')
+    case 'dismiss':if(!switching)modal.close();return
+    case 'nav':
+      if(v==='plugins'&&view==='plugins'&&pluginTab!=='sources'){remember();pluginTab='sources';break}
+      if(v==='plugins')pluginTab='sources'
+      return go(v)
+    case 'pluginTab':if(pluginTab===v)return;remember();pluginTab=v;break
+    case 'syncOne':{
+      const result=await call('syncOne',{id:v})
+      generated.clear();notify(result.error||'已读取 '+result.count+' 条记录');break
+    }
+    case 'loadSource':case 'sourceHistory':
+      if(a==='loadSource'){await call('loadSaved',{id:v});generated.clear()}
+      remember();view='history';main.scrollTop=0
+      Object.assign(filters,{source:v,q:'',exact:false,all:true,included:false,page:0});break
+    case 'resetFilters':
+      remember();Object.assign(filters,{q:'',source:'',exact:false,all:true,included:false,page:0});break
+    case 'includeFilter':remember();filters.included=!filters.included;filters.page=0;break
+    case 'now':stopModels();remember();date=homeDate();hour=new Date().getHours();filters.page=0;break
+    case 'saveAttachment':if(await call('saveAttachment',{id:v}))notify('附件已另存');return
+    case 'note':return noteEditor()
+    case 'pickMedia':return $('#files').click()
+    case 'discardMedia':URL.revokeObjectURL(drafts.splice(Number(v),1)[0].url);return showDrafts()
+    case 'saveNote':return saveWithFiles()
+    case 'search':
+      if(view==='history'&&(!filters.all||filters.included||filters.source)){remember();Object.assign(filters,{all:true,included:false,source:'',page:0});await render(true)}
+      else if(view!=='history')await go('history')
+      return $('#query')?.focus()
+    case 'unit':
+      if(unit===v)return
+      stopModels();remember();unit=v;filters.page=0
+      if(unit==='live'){await render();return liveRefresh()}
+      break
+    case 'shift':{
+      const n=seq,next=await call('shift',{date,unit,hour,offset:Number(v)})
+      if(n!==seq)return
+      stopModels();remember();date=next.first;hour=next.hour;filters.page=0;break
+    }
+    case 'onDay':case 'periodHistory':
+      stopModels();remember()
+      if(a==='onDay'){date=v;unit='day';v=''}
+      view='history';main.scrollTop=0;Object.assign(filters,{source:v||'',q:'',included:true,all:false,page:0});break
+    case 'showAll':remember();filters.included=false;filters.page=0;break
+    case 'scope':if(filters.all===(v==='all'))return;remember();filters.all=v==='all';filters.page=0;break
+    case 'exact':if(filters.exact===(v==='1'))return;remember();filters.exact=v==='1';filters.page=0;return render(true)
+    case 'page':remember();filters.page+=Number(v);main.scrollTop=0;break
+    case 'detail':return detailDialog(data.rows[v])
+    case 'omit':await call(a,{id:v,omit:!data.rows.find(r=>r.id===v)?.omitted});generated.clear();modal.close();break
+    case 'includeSource':await call(a,{id:v,include:state.sources[v].summarize===false});generated.clear();break
+    case 'modelSettings':return modelSettings()
+    case 'engineTab':return engineTab(v)
+    case 'listModels':{
+      const list=await call('localModels',formValues())
+      if(!$('#modelId'))return
+      $('#modelNames').innerHTML=list.map(x=>'<option value="'+esc(x)+'"></option>').join('')
+      if(list.length){$('#modelId').value=list[0];$('#modelId').focus()}
+      return notify(list.length?'找到 '+list.length+' 个模型，可在模型名处切换':'未找到已安装的模型')
+    }
+    case 'testModel':await call('modelTest',formValues());return notify('连接成功，模型已返回文字')
+    case 'saveModel':stopModels();engine=await call('modelSave',formValues());profilesCache=await call('profileList');generated.clear();modal.close();break
+    case 'generate':return generateSummary()
+    case 'cancelModel':stopModels();updatePanel();return
+    case 'liveToggle':
+      if(liveBudget){stopModels();updatePanel();return}
+      liveBudget=10;updatePanel();return generateSummary(true)
+    case 'removeNote':return reviewRemoval(a,v)
+    case 'copy':case 'copyReport':await call('copy',a==='copy'?v:markdown());return notify('已复制')
+    case 'export':if(await call(a,{date,text:markdown()}))notify('已导出');return
+    case 'toggle':{
+      generated.clear()
+      const result=await call('enable',{id:v,enabled:!state.sources[v]?.enabled})
+      if(result?.confirm)return confirmConnection(result,v)
+      if(result?.error)notify(result.error)
+      break
+    }
+    case 'clearArchive':case 'clear':case 'uninstall':return reviewRemoval(a,v)
+    case 'applyRemoval':case 'stopSource':case 'keepData':return removalAction(a)
+    case 'install':{const name=await call(a);if(name){pluginTab='extensions';notify(name+' 已安装，请手动启用')};break}
+    case 'sync':{
+      stopModels()
+      if(state.demo&&view!=='plugins'){notify('请先启用数据源');pluginTab='sources';return go('plugins')}
+      const result=await call(a)
+      if(!result.length){notify('请先启用数据源');pluginTab='sources';return go('plugins')}
+      const errors=result.filter(s=>s.error)
+      notify(errors.length?errors.length+' 个来源同步失败，请在数据源与插件查看':'同步完成');break
+    }
+    case 'tool':
+      if(v==='transfer')return moveDialog()
+      if(v==='startup')return startupDialog(await call('autoList'))
+      activeTool=v
+      dialog(state.tools.find(t=>t[0]===v)?.[1]||state.plugins.find(p=>p.id===v).name,
+        (v==='uuid'?'':'<textarea id="input" maxlength="100000" placeholder="'+(v==='time'?'留空获取当前时间，或输入时间戳 / 日期':v==='csv'?'第一行为表头，仅支持无引号 CSV':'输入待处理文本')+'"></textarea>')+'<textarea id="output" readonly placeholder="处理结果"></textarea>',btn('copyOutput','复制结果','outline')+btn('run',v==='uuid'?'生成 UUID':'运行','primary'))
+      if(v==='uuid'||v==='time')return act('run')
+      return $('#input').focus()
+    case 'run':$('#output').value='';$('#output').value=await call('run',{id:activeTool,text:$('#input')?.value||''});return
+    case 'copyOutput':return act('copy',$('#output').value)
+    case 'addAuto':return startupDialog(await call('autoAdd'))
+    case 'removeAuto':return startupDialog(await call('autoRemove',v))
+    default:if(a.startsWith('job')||a==='voice')return centerAction(a,v);return workspaceAction(a,v)
+  }
+  return render()
+}
+function markdown(){
+  const r=data.report,ai=generated.get(r.signature)
+  return (state.demo?'> 示例数据\n\n':'')+(ai?'## 模型总结\n\n'+ai.text.split('\n').map(s=>'    '+s).join('\n')+'\n\n':'')+r.markdown
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-do]')
+  if(!b)return
+  if((switching||restoring||saving||moving)&&!['min','max','close'].includes(b.dataset.do))return
+  if(['back','forward'].includes(b.dataset.do)){navigate(b.dataset.do).catch(fail);return}
+  const previous=b.innerHTML
+  if(b.dataset.do==='sync')b.textContent='同步中…'
+  b.disabled=true
+  act(b.dataset.do,b.dataset.val).catch(fail).finally(()=>{b.disabled=false;if(b.dataset.do==='sync')b.innerHTML=previous})
+})
+document.addEventListener('change',e=>{
+  if(e.target.id==='date'&&e.target.value){stopModels();remember();date=e.target.value}
+  else if(e.target.id==='hour'){stopModels();remember();hour=Number(e.target.value)}
+  else if(e.target.id==='source'){remember();filters.source=e.target.value}
+  else return
+  filters.page=0;render().catch(fail)
+})
+let debounce,composing=false
+async function updateMatches(n){
+  if(n!==seq||view!=='history'||composing)return
+  const result=await call('query',{date,unit,hour,history:view==='history',...filters})
+  if(n!==seq||view!=='history'||composing)return
+  data=result
+  const fragment=document.createElement('template')
+  fragment.innerHTML=historyView()
+  $('#matches').replaceWith(fragment.content.querySelector('#matches'))
+  draw()
+}
+function searchChanged(e){
+  if(e.target.id!=='query')return
+  clearTimeout(debounce)
+  const n=++seq
+  if(composing||e.isComposing)return
+  filters.q=e.target.value
+  filters.page=0
+  debounce=setTimeout(()=>updateMatches(n).catch(fail),220)
+}
+document.addEventListener('compositionstart',e=>{
+  if(e.target.id==='query'){composing=true;seq++;clearTimeout(debounce)}
+})
+document.addEventListener('compositionend',e=>{composing=false;searchChanged(e)})
+document.addEventListener('input',searchChanged)
+document.addEventListener('keydown',e=>{
+  if(!sessionInfo||sessionInfo.locked||switching||restoring||saving||moving||e.isComposing)return
+  if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
+    e.preventDefault()
+    if(!e.repeat)navigate(e.key==='ArrowLeft'?'back':'forward').catch(fail)
+    return
+  }
+  if(state?.demo&&view==='home')return
+  if(e.ctrlKey&&!modal.open&&['KeyK','KeyN'].includes(e.code)){
+    e.preventDefault();act(e.code==='KeyK'?'search':'note').catch(fail)
+  }
+})
+start().catch(fail)

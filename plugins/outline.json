@@ -1,0 +1,4 @@
+{
+  "api": 1, "id": "outline", "name": "生成 Markdown 清单", "kind": "tool",
+  "adapter":"lines", "trim": true, "unique": true, "prefix": "- [ ] "
+}

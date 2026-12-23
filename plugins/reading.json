@@ -1,0 +1,4 @@
+{
+  "api": 1, "id": "reading", "name": "阅读清单", "kind": "source",
+  "adapter": "json", "fields": {"title":"book","time":"finished","detail":"notes"}
+}

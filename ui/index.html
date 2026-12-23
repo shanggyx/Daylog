@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: daylog-media:; media-src blob: daylog-media:; script-src 'self'; worker-src 'self' blob:">
+<title>拾光 · Daylog</title>
+<link rel="stylesheet" href="style.css">
+<script src="../node_modules/lucide/dist/umd/lucide.min.js" defer></script>
+<script src="password.js" defer></script>
+<script src="session.js" defer></script>
+<script src="extras.js" defer></script>
+<link rel="stylesheet" href="workspace.css">
+<script src="releases.js" defer></script>
+<script src="../node_modules/fflate/umd/index.js" defer></script>
+<script src="features.js" defer></script>
+<link rel="stylesheet" href="center.css">
+<script src="archive.js" defer></script>
+<script src="intent.js" defer></script>
+<script src="intent-panel.js" defer></script>
+<script src="center.js" defer></script>
+<script src="analysis.js" defer></script>
+<script src="workspace.js" defer></script>
+<link rel="stylesheet" href="pages.css">
+<script src="security.js" defer></script>
+<link rel="stylesheet" href="security.css">
+<script src="pages.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body class="starting">
+<aside id="nav"></aside>
+<section id="shell">
+<header>
+<div class="arrows">
+<button data-do="back" title="返回 (Alt + ←)" aria-label="返回" disabled><i data-lucide="arrow-left"></i></button>
+<button data-do="forward" title="前进 (Alt + →)" aria-label="前进" disabled><i data-lucide="arrow-right"></i></button>
+</div>
+<button class="search" data-do="search"><i data-lucide="search"></i>搜索所有记录<kbd>Ctrl K</kbd></button>
+<div class="grow"></div><div id="mode"></div>
+<div id="account"></div>
+<div class="win" role="group" aria-label="窗口控制">
+<button title="最小化" aria-label="最小化" data-do="min"><i data-lucide="minus"></i></button>
+<button title="最大化" aria-label="最大化" data-do="max"><i data-lucide="square"></i></button>
+<button title="关闭" aria-label="关闭" data-do="close"><i data-lucide="x"></i></button>
+</div>
+</header>
+<div id="quotaWarning" class="flex" hidden></div><main></main>
+</section>
+<dialog></dialog>
+<div id="toast"></div>
+</body></html>

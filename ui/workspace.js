@@ -1,0 +1,255 @@
+'use strict'
+let settingsTab='general',threadId='',workspace={},moving=false,chatJob=null,chatSearch=''
+const draftsByThread=new Map()
+const accents={orange:['橙','#e85a27'],blue:['蓝','#3377df'],green:['绿','#16806c'],violet:['紫','#815ad6']}
+const darkQuery=matchMedia('(prefers-color-scheme: dark)')
+function applyTheme(theme){
+  const root=document.documentElement
+  root.dataset.palette=theme.mode==='system'?(darkQuery.matches?'dark':'light'):theme.mode
+  root.style.setProperty('--orange',accents[theme.accent]?.[1]||accents.orange[1])
+}
+darkQuery.addEventListener('change',()=>{if(state)applyTheme(state.theme)})
+async function workspaceData(id){
+  if(id==='settings')return call('storage')
+  if(id==='center')return call('jobs')
+  const selected=threadId
+  const threads=await call('chatList')
+  const active=threads.find(t=>t.id===selected)
+  return {threads,active,intentModel:await call('intentRead'),turns:active?await call('chatRead',{id:selected}):[]}
+}
+function item(title,detail,control){
+  return '<div class="setting-row"><div class="grow"><h3>'+title+'</h3><p class="sub">'+detail+'</p></div>'+control+'</div>'
+}
+function settingsView(){
+  const theme=state.theme
+  const tabs=[['general','外观与模型'],['profile','账户'],['disk','存储']]
+  const head=heading('设置',btn('checkUpdate',icon('refresh-cw')+'检查更新','outline')+btn('nav',icon('history')+'更新日志 · v'+releases[0].version,'outline','releases'))+
+    '<div class="settings-tabs">'+tabs.map(([id,t])=>btn('tab',t,id===settingsTab?'chosen':'',id)).join('')+'</div>'
+  if(settingsTab==='profile'){
+    return head+'<section class="card settings-card">'+cardTitle('本机账户')+
+    item(esc(sessionInfo.name||'未设置登录'),sessionInfo.name?'当前账户 · '+(sessionInfo.owner?'主账户':'独立工作区'):'创建首个账户后，保留现有的记录与插件。',btn('account',sessionInfo.name?'管理账户':'创建账户','outline'))+
+    (sessionInfo.name?item('用户名与密码','修改后需重新绑定指纹和快捷登录，账户数据保留。',btn('editProfile',icon('pencil')+'修改','outline'))+item('恢复码',sessionInfo.recovery?'已设置 · 重新生成将使旧码失效':'尚未设置。忘记密码后，只有恢复码能找回加密数据。',btn('recoveryDialog',sessionInfo.recovery?'重新生成':'生成恢复码','outline'))+rememberSetting()+fingerprintSetting()+item('切换账户','验证目标账户密码后打开独立工作区。',btn('switchUser','切换账户','outline'))+item('退出登录','回到登录页，隐藏当前工作区。',btn('logout','退出登录','outline danger')):'')+'</section>'
+  }
+  if(settingsTab==='disk'){
+    const {root,used,quotas,limits}=workspace
+    return head+`<section class="card settings-card">${cardTitle('数据目录')}
+    <div class="folder-path">${icon('folder-open')}<span>${esc(root)}</span></div>
+    ${item('更换存储路径',sessionInfo.owner?'将所有账户的数据库与附件复制到新位置，校验后切换。旧目录保留为备份。':'仅主账户可更改全局存储路径。',sessionInfo.owner?btn('moveData','选择目录','outline'):'')}
+    </section><section class="card settings-card">${cardTitle('附件用量','<span class="sub">全部账户共享</span>')}
+    ${['files','videos'].map((group,i)=>`<div class="usage"><div class="flex">${icon(i?'film':'files')}<b>${i?'视频':'文件与图片'}</b>${grow}<span>${sizeText(used[group])} / ${sizeText(quotas[group])}</span></div>
+    <progress value="${used[group]}" max="${quotas[group]}"></progress><p class="sub">每个${i?'视频':'文件或图片'}最多 ${sizeText(limits[group])}</p></div>`).join('')}
+    <p class="sub">删除随手记或对话会释放关联的附件用量。独立备份和另存文件不计入此处。</p>${thresholdRow()}</section>`
+  }
+  return head+`<section class="card settings-card">${cardTitle('外观')}
+    <div class="themes">${[['light','浅色','sun'],['dark','深色','moon'],['system','跟随系统','monitor']].map(([id,t,i])=>btn('theme',`<span class="mock ${id}"><i></i><b></b><em></em></span><span class="flex">${icon(i)}${t}${grow}${theme.mode===id?icon('check-circle-2'):''}</span>`,'theme '+(theme.mode===id?'picked':''),id)).join('')}</div>
+    ${item('主题色','应用于按钮、导航与选中项。','<div class="flex swatches">'+Object.entries(accents).map(([id,[name,c]])=>`<button title="${name}色" aria-label="${name}色" data-do="accent" data-val="${id}" style="background:${c}" class="${theme.accent===id?'picked':''}">${theme.accent===id?icon('check'):''}</button>`).join('')+'</div>')}
+    </section><section class="card settings-card">${cardTitle('语言模型',btn('modelSettings',icon('settings-2')+'模型设置','outline'))}
+    <div class="model-focus flex">${badge('','cpu','#4574ac')}<div><small>当前使用 · ${engineNames[engine.mode]}</small><h3>${esc(engine.model||'本机规则')}</h3><p class="sub">${engine.mode==='rules'?'仅在本机整理历史摘要，AI 对话需选择模型':'用于 AI 对话与历史总结'}</p></div></div>
+    ${profilesCache.length?'<h3 class="models-label">已保存的模型 · '+profilesCache.length+'</h3>'+profilesPanel():''}</section>`
+}
+function profileEditor(){
+  dialog('修改用户名与密码',`<form id="profileForm">
+    <label>用户名<input name="name" required maxlength="24" value="${esc(sessionInfo.name)}" autocomplete="username"></label>
+    <label>当前密码<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
+    <label>新密码<input type="password" name="newPassword" placeholder="仅改名时留空，密码至少 12 位" maxlength="128" autocomplete="new-password"></label>
+    ${strengthBar()}<label>确认新密码<input type="password" name="repeat" maxlength="128" autocomplete="new-password"></label>
+    <button class="primary" type="submit">保存修改</button></form>`)
+  modal.classList.add('compact')
+}
+document.addEventListener('submit',async e=>{
+  if(e.target.id!=='profileForm')return
+  e.preventDefault()
+  const form=e.target,fields=Object.fromEntries(new FormData(form))
+  if(fields.newPassword!==fields.repeat)return notify('两次输入的新密码不同')
+  if(switching)return
+  switching=true
+  form.querySelector('button').disabled=true
+  try{
+    sessionInfo=await call('updateProfile',fields)
+    accountButton()
+    await render();modal.close();notify('账户已更新')
+  }catch(e){fail(e)}
+  finally{switching=false;form.querySelector('button').disabled=false}
+})
+window.daylog.onProgress(p=>{
+  const progress=$('#moveProgress')
+  if(progress){progress.max=p.total||1;progress.value=p.done;$('#moveStatus').textContent=sizeText(p.done)+' / '+sizeText(p.total)}
+})
+async function changeLocation(){
+  if(moving)return
+  moving=true
+  dialog('迁移数据','<p id="moveStatus">选择目录并确认后开始复制，请勿关闭应用。</p><progress id="moveProgress"></progress>')
+  modal.querySelector('[data-do=dismiss]').hidden=true
+  try{
+    const done=await call('relocate')
+    modal.close()
+    if(done){await render();notify('已切换到新目录，旧目录保留为备份')}
+  }catch(e){modal.close();fail(e)}
+  finally{moving=false}
+}
+document.addEventListener('cancel',e=>{if(moving)e.preventDefault()},true)
+function releaseView(){
+  return heading('更新日志',btn('checkUpdate',icon('refresh-cw')+'检查更新','primary')+btn('nav',icon('settings-2')+'设置','outline','settings'))+
+    '<div class="timeline">'+releases.map((r,i)=>`<section class="release card">
+    <div class="flex"><span class="version">v${r.version}</span>${i===0?'<span class="latest">当前版本</span>':''}</div>
+    <h2>${esc(r.title)}</h2>${[['features','新增功能','plus-circle'],['fixes','问题修复','check-circle-2']].map(([key,t,ic])=>'<h3 class="flex">'+icon(ic)+t+'</h3><ul>'+r[key].map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>').join('')}</section>`).join('')+'</div>'
+}
+function providerId(){return JSON.stringify([engine.mode,engine.base,engine.model])}
+function textBlock(text){
+  return text.split(/\x60\x60\x60/).map((part,i)=>{
+    if(i%2===0)return esc(part).replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/\x60([^\x60\n]+)\x60/g,'<code>$1</code>')
+    const m=part.match(/^([\w.+-]{0,25})\n/)
+    return '<div class="snippet"><div class="flex">'+esc(m?.[1]||'代码')+grow+btn('copyCode',icon('copy')+'复制','tiny')+'</div><pre>'+esc(part.slice(m?.[0].length||0))+'</pre></div>'
+  }).join('')
+}
+function turnMarkup(t){
+  return '<div class="question">'+esc(t.question)+fileActions(t)+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' '+esc(t.provider?JSON.parse(t.provider)[2]:'拾光助手')+(t.label?' · '+esc(t.label):'')+'</div><div class="answer">'+textBlock(t.answer)+'</div>'+btn('copyReply',icon('copy')+'复制回复','link',t.num)+(t.label==='工具箱'?btn('nav','打开工具箱','link','tools'):'')+'</div>'
+}
+function chatView(){
+  const {threads,active,turns}=workspace
+  const current=active?.id||''
+  const waiting=chatJob?.id===current
+  const ready=engine.mode!=='rules'
+  return `<div class="chat-head">${heading('AI 对话',modelChooser())}</div>
+  <div class="chat-layout">
+    <div class="threads card">
+      ${btn('newChat',icon('plus')+'新建对话','primary')}
+      <input type="search" id="threadSearch" placeholder="搜索对话" value="${esc(chatSearch)}">
+      <div class="thread-list">${threads.map(t=>btn('selectThread',icon('message-square')+'<span class="clip">'+esc(t.title)+'</span>',t.id===current?'current':'',t.id)).join('')||'<div class="empty">暂无对话</div>'}</div>
+    </div>
+    <section class="conversation card">
+    <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${active?btn('renameChat',icon('pencil'),'tiny')+btn('deleteChat',icon('trash-2'),'tiny'):''}</div>
+    <div class="messages">${turns.map(turnMarkup).join('')}
+    ${waiting?'<div class="question">'+esc(chatJob.question)+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(chatJob.partial)+'</div></div>':''}
+    ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可以问工作进展，也可以拖入文档、图片或视频。':'连接本地模型或云端 API，开始第一段对话。'}</p>
+    <div class="flex">${ready?btn('suggest','今天做了什么？','outline','today')+btn('suggest','拆解任务','outline','plan')+btn('suggest','添加工具','outline','tool'):btn('modelSettings',icon('settings-2')+'配置模型','outline')}</div></div>`:''}
+    </div>
+    <div class="composer">
+      ${differentHost(active,turns)?'<p class="message">服务地址已更换，本次不会转发原服务的上下文。</p>':''}
+      <div id="chatFiles"></div>
+      <textarea id="chatInput" maxlength="12000" rows="3" placeholder="输入消息" ${waiting?'disabled':''}>${esc(draftsByThread.get(current)||'')}</textarea>
+      ${chatControls()}
+      <p class="sub attachment-help">支持 ZIP 和文档 · 图片和视频需视觉模型 · 原件仅存本机</p>
+    </div></section>
+  </div>`
+}
+function filterThreads(){
+  for(const b of document.querySelectorAll('.thread-list button'))b.hidden=!b.textContent.toLowerCase().includes(chatSearch.trim().toLowerCase())
+}
+function syncChatScroll(){
+  const box=$('.messages')
+  if(box)box.scrollTop=box.scrollHeight
+  filterThreads()
+}
+window.daylog.onDelta(({token,text})=>{
+  if(chatJob?.token!==token)return
+  chatJob.partial+=text
+  const out=$('#streamText')
+  if(!out)return
+  const box=$('.messages'),stick=box.scrollHeight-box.scrollTop-box.clientHeight<80
+  out.append(document.createTextNode(text))
+  if(stick)box.scrollTop=box.scrollHeight
+})
+document.addEventListener('input',e=>{
+  if(e.target.id==='threadSearch'){chatSearch=e.target.value;filterThreads()}
+  if(e.target.id==='chatInput')draftsByThread.set(threadId,e.target.value)
+})
+document.addEventListener('keydown',e=>{
+  if(e.target.id==='chatInput'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
+    e.preventDefault()
+    if(!chatJob&&!e.repeat)sendChat().catch(fail)
+  }
+})
+async function sendChat(){
+  if(voiceSession)return notify('请先完成语音输入')
+  if(chatJob||view!=='chat'||!$('#chatInput'))return
+  if(engine.mode==='rules')return modelSettings()
+  const files=[...attached()]
+  const question=$('#chatInput').value.trim()||(files.length?'请分析所附资料，归纳要点。':'')
+  if(!question)return notify('请输入一条消息')
+  const job=chatJob={id:threadId,files,ids:[],provider:providerId(),target:chatTarget,question,partial:'',token:crypto.randomUUID()}
+  draftsByThread.delete(job.id)
+  try{
+    await render()
+    if(job.cancelled){draftsByThread.set(job.id,question);return}
+    const inputs=await prepareInputs(job)
+    job.requesting=true
+    const id=await call('chatSend',{id:job.id,question,token:job.token,target:job.target,provider:job.provider,inputs,ids:job.ids})
+    chatFiles.delete(job.id)
+    if(job.target!=='off')chatTarget='auto'
+    if(view==='chat'&&threadId===job.id){threadId=id;chatSearch=''}
+  }catch(e){
+    if(job.ids.length)await call('mediaAbort',job.ids).catch(fail)
+    draftsByThread.set(job.id,question)
+    notify(e.message)
+  }finally{
+    chatJob=null
+    if(view==='chat'){await render();$('#chatInput')?.focus()}
+    else refreshWarning().catch(fail)
+  }
+}
+async function workspaceAction(a,v){
+  switch(a){
+    case 'fingerprintLogin':return switchAccount('fingerprintLogin',{name:v})
+    case 'bindFinger':return fingerprintDialog()
+    case 'removeFingerprint':sessionInfo=await call(a);break
+    case 'checkUpdate':{
+      const release=await call('checkUpdate')
+      if(!release)return notify('已是本机发布目录中的最新版本 · v'+releases[0].version)
+      dialog('有可用更新','<div class="impact-name">'+icon('package')+'<div><b>拾光 Daylog · v'+esc(release.version)+'</b><p class="sub">本机发布目录 · '+sizeText(release.bytes)+' · 清单签名已验证</p></div></div><p>将校验安装包并重启拾光。账户、记录、附件和设置会保留。请先保存未发送的草稿。</p>',
+        btn('dismiss','稍后','outline')+btn('installUpdate','更新并重启','primary',release.version))
+      return
+    }
+    case 'installUpdate':
+      if(chatJob||modelJob||moving||saving||voiceSession)return notify('请先完成正在进行的操作')
+      return call('installUpdate',v)
+    case 'toolHelp':{
+      const example=JSON.stringify({api:1,id:'my-tidy',name:'去重排序',kind:'tool',version:'1.0.0',adapter:'pipeline',steps:['dedupe','sort']},null,2)
+      dialog('导入文本工具','<p>复制示例，保存为 UTF-8 编码的 .json 文件。修改 id 和名称，按执行顺序填写 steps，最多 8 步。导入后立即启用。</p><pre>'+esc(example)+'</pre><p class="sub">'+state.tools.map(([id,name])=>esc(id)+' · '+esc(name)).join('　')+'</p>',
+        btn('copy','复制示例','outline',example)+btn('installTool','选择 JSON 文件','primary'))
+      return
+    }
+    case 'composeTool':
+      if(chatJob)return notify('请等待本次对话结束')
+      if(engine.mode==='rules')return modelSettings()
+      if(draftsByThread.get('')||chatFiles.get('')?.length)return notify('请先处理新对话中的草稿和附件')
+      threadId='';chatTarget='auto'
+      draftsByThread.set('','添加一个先去重再排序的工具')
+      await go('chat')
+      $('#chatInput').select()
+      return
+    case 'modelGuide':return call(a,v)
+    case 'tab':settingsTab=v;break
+    case 'editProfile':return profileEditor()
+    case 'moveData':return changeLocation()
+    case 'theme':case 'accent':await call('theme',{...state.theme,[a==='theme'?'mode':'accent']:v});break
+    case 'newChat':case 'selectThread':
+      if(chatJob)return notify('请先停止当前回复')
+      if(a==='newChat'&&!threadId){$('#chatInput')?.focus();return}
+      threadId=v||'';chatSearch='';break
+    case 'suggest':{
+      if(chatJob)return
+      const field=$('#chatInput')
+      const insert=v==='tool'?'添加一个先去重再排序的工具':v==='today'?'我今天做了什么？请梳理进展和待办。':v==='plan'?'请帮我把这项任务拆成可执行的步骤，列出依赖和风险。\n':'请解释这段代码，并指出可能的错误和改进建议。\n'
+      field.value=(field.value+insert).slice(0,12000)
+      field.dispatchEvent(new Event('input',{bubbles:true}))
+      field.focus();return
+    }
+    case 'sendChat':return sendChat()
+    case 'stopChat':if(chatJob){chatJob.cancelled=true;if(chatJob.requesting)await call('cancelModel')}return
+    case 'copyReply':return act('copy',workspace.turns.find(t=>String(t.num)===v).answer)
+    case 'renameChat':
+      if(chatJob)return notify('请先停止当前回复')
+      return dialog('重命名对话','<input id="threadTitle" maxlength="80" value="'+esc(workspace.active.title)+'">',btn('saveChatName','保存','primary'))
+    case 'saveChatName':await call('chatRename',{id:threadId,title:$('#threadTitle').value});modal.close();break
+    case 'deleteChat':
+      if(chatJob)return notify('请先停止当前回复')
+      return reviewRemoval('chatDelete',threadId)
+    default:return featureAction(a,v)
+  }
+  return render()
+}
+document.addEventListener('click',e=>{
+  const code=e.target.closest('[data-do=copyCode]')
+  if(code)act('copy',code.closest('.snippet').querySelector('pre').textContent).catch(fail)
+})

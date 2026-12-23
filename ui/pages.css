@@ -1,0 +1,68 @@
+#credentials select{width:100%;margin-top:6px}
+.job-options:has(>label:only-child){grid-template-columns:1fr}
+.period-row{margin:-6px 0 18px;flex-wrap:wrap}
+.period-row .link{padding:5px;color:var(--mark)}
+.bar .outline,.filter-meta .outline{background:var(--surface);border-color:var(--line)}
+.filter-meta{margin-bottom:12px;flex-wrap:wrap}
+.filter-meta .outline{font-size:12px;gap:6px}
+.filter-meta .participating{color:var(--mark);background:var(--tint)}
+.filter input[type=search]{height:42px}
+.stat{width:100%;text-align:left;padding:8px 6px;border-radius:7px}
+.stat svg,.line>svg:last-child{width:15px;height:15px;color:var(--muted)}
+.stat:hover,.line[data-do=detail]:hover,.quick button:hover{background:var(--soft);color:var(--mark)}
+.stat:hover svg,.line[data-do=detail]:hover svg:last-child{color:var(--mark)}
+.line[data-do=detail]{border-radius:8px;padding-inline:7px}
+.line[data-do=detail] .time{align-self:center}
+.cardhead .link,.line .link,.summary-meta .link{color:var(--mark)}
+.quick button{gap:6px;font-size:12px;flex-direction:column}
+.quick svg{color:var(--mark)}
+.summary-meta{font-size:13px;color:var(--muted);flex-wrap:wrap}
+.source-tabs{width:fit-content}
+.sources{padding:0 22px}
+.source-row{padding:18px 0}
+.source-row+.source-row{border-top:1px solid var(--line)}
+.source-name{flex:1 1 55%;min-width:0}
+.source-name h3{font-size:14px}
+.source-row .sub,.source-live{font-size:12px;color:var(--muted)}
+.source-name small,.status-wait{font-size:11px;font-weight:500;padding:3px 8px;background:var(--soft);border-radius:12px;color:var(--muted)}
+.source-strip{margin:10px 0 0 46px;flex-wrap:wrap;gap:13px}
+.source-row button{font-size:12px;padding:6px 12px}
+.source-strip .link{padding-inline:0}
+.source-strip svg,.status-wait svg,.source-row button svg{width:15px;height:15px}
+.source-strip .participating{background:#18976912;color:#258459;border:1px solid #18976925}
+.source-strip button[data-do=sourceHistory]{color:var(--mark)}
+.source-row .connect{background:var(--tint);color:var(--mark);font-weight:600}
+.source-row .connect:hover{background:var(--orange);color:white}
+[data-palette=dark] .source-strip .participating{color:#65d8a4}
+.desk-shortcuts small{font-size:11px;font-variant-numeric:tabular-nums}
+.desk-shortcuts button{color:var(--ink)}
+.desk-shortcuts button>svg{color:var(--mark)}
+.permission-card{border:1px solid var(--line);background:var(--surface);border-radius:13px;overflow:hidden}
+.permission-card>.flex:first-child{margin:15px 18px 6px}
+.status-wait{display:flex;align-items:center;gap:5px;background:#f2a52118;color:#ad6910}
+[data-palette=dark] .status-wait{color:#f6ba5e}
+.route-map{display:flex;align-items:center;gap:12px;padding:10px 18px}
+.route-map>svg,.preview-flow>svg{color:var(--muted);width:16px}
+.route-map small,.route-map b{display:block;text-align:left}
+.route-map small{font-size:11px;color:var(--muted)}
+.route-map b{font-size:13px;font-weight:600}
+.route-dest{min-width:0;flex:1;background:var(--soft);border:1px solid var(--line);padding:8px 13px;gap:12px}
+.route-dest:hover{border-color:var(--mark)}
+.route-dest span{flex:1;min-width:0}
+.route-dest svg:first-child{color:var(--mark)}
+.permission-card>p{font-size:12px;margin:0 18px 9px;overflow-wrap:anywhere;color:var(--muted);user-select:text}
+.permit-foot{border-top:1px solid var(--line);margin-top:5px;padding:11px 17px;background:color-mix(in srgb,var(--soft) 56%,transparent)}
+.permit-foot p{font-size:12px;color:var(--muted)}
+.preview-flow{display:flex;align-items:center;gap:10px;padding-top:10px;font-size:13px}
+.preview-flow>svg:first-child{color:var(--mark)}
+.preview-flow small{color:var(--muted);white-space:nowrap}
+.preview-note{margin:7px 0 0 26px}
+.job-details .job-note{font-size:13px;border-radius:8px}
+@media(max-width:990px){.source-name{flex-basis:42%}.source-strip{margin-left:0}.permission-card .permit-foot{flex-wrap:wrap}.grid{grid-template-columns:minmax(0,1fr) minmax(240px,.65fr)}}
+
+.recap{margin-top:18px}.recap summary{cursor:pointer;font-weight:600}
+.recap-item{padding:14px 0;border-bottom:1px solid var(--line)}
+.hero+.engine{margin-top:16px}
+.guide{display:inline;padding:0 2px;color:var(--mark);text-decoration:underline;font-size:inherit}
+.removal strong{text-decoration:underline;text-underline-offset:3px;font-weight:700;color:var(--text)}
+.removal .loss strong{color:#cf472c}

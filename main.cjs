@@ -1,0 +1,359 @@
+const {app,BrowserWindow,ipcMain,dialog,shell,clipboard,session,protocol,safeStorage,powerMonitor}=require('electron')
+const path=require('node:path'),fs=require('node:fs')
+const {Worker}=require('node:worker_threads')
+const {startup}=require('./lib/startup.cjs')
+const {DatabaseSync}=require('node:sqlite')
+const {initialize,warning}=require('./lib/home.cjs')
+const {plan,transfer}=require('./lib/transfer.cjs')
+const {rootFor,copyWorkspace,publish}=require('./lib/storage.cjs')
+const {location}=require('./lib/media.cjs')
+const {Accounts}=require('./lib/accounts.cjs')
+const {serveMedia}=require('./lib/media.cjs')
+const {ModelService}=require('./lib/model.cjs')
+protocol.registerSchemesAsPrivileged([{scheme:'daylog-media',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}])
+
+const smoke=process.argv.includes('--smoke')
+if(smoke){
+  app.disableHardwareAcceleration()
+  app.commandLine.appendSwitch('use-fake-device-for-media-stream')
+  const voiceFixture=path.resolve('.smoke','voice-test.wav')
+  if(process.env.DAYLOG_VOICE_TEST==='1'&&fs.existsSync(voiceFixture))app.commandLine.appendSwitch('use-file-for-fake-audio-capture',voiceFixture)
+  const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'daylog-smoke-'))
+  app.setPath('userData',temp)
+}
+if(!app.requestSingleInstanceLock())app.quit()
+else {
+let win,auto,worker,accounts,num=0,transferring=false
+let installing=false,updateOffer=null
+let connection=null,folders={},removal=null,hub,allowAudioUntil=0
+const {TaskHub}=require('./lib/tasks.cjs')
+const {safeLink}=require('./lib/t3.cjs')
+const {Desktop,drives}=require('./lib/desktop.cjs')
+function center(){
+  if(hub)return hub
+  const directories=Object.fromEntries(['desktop','downloads','documents','pictures','videos'].map(k=>[k,app.getPath(k)]))
+  const desktop=new Desktop({
+    directories,
+    blocked:[app.getPath('userData'),accounts.root],
+    roots:()=>{
+      if(smoke)return [[path.resolve('.smoke/local-fixture')]]
+      const volumes=drives()
+      const common=[...new Set([...Object.values(directories),...volumes.flatMap(d=>['Desktop','Downloads','Documents'].map(k=>path.join(d,k)))])]
+      return [common,volumes]
+    },
+    open:p=>smoke?'测试模式不打开真实文件':shell.openPath(p),
+    reveal:p=>{if(!smoke)shell.showItemInFolder(p)},
+    pick:async folder=>smoke?[]:(await dialog.showOpenDialog(win,{title:folder?'选择文件夹':'选择要打开的文件',properties:folder?['openDirectory']:['openFile','multiSelections']})).filePaths,
+    launchApp:smoke?async(id)=>({status:'done',answer:'模拟打开 '+id}):(id,name,signal)=>require('./lib/qq.cjs').openApp(id,name,signal,undefined,url=>shell.openExternal(url)),
+    qq:smoke?async()=>({status:'attention',note:'测试模式不操作 QQ'}):require('./lib/qq.cjs').openQQ
+  })
+  return hub=new TaskHub(accounts.file(),safeStorage,{desktop,key:accounts.master})
+}
+function detach(){updateOffer=null;hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
+app.on('before-quit',detach)
+async function stopWorkspace(){
+  folders={}
+  detach()
+  if(worker)await worker.terminate()
+}
+let locking=false
+async function checkExpiry(){
+  if(!win||win.isDestroyed()||!accounts.expired()||locking)return
+  // A password change or switch is serialized by Accounts. Never close the new session.
+  if(accounts.changing&&!accounts.active)return
+  locking=true
+  try{
+    if(!accounts.user.locking){
+      accounts.user.locking=true
+      win.webContents.send('daylog-lock')
+      await models.run('cancelModel')
+      detach()
+    }
+    if(await accounts.expire(stopWorkspace)&&!win.isDestroyed())win.webContents.reload()
+  }catch(e){console.error('无法完成会话锁定',e.message)}
+  finally{locking=false}
+}
+const models=new ModelService(request,safeStorage,delta=>win.webContents.send('daylog-delta',delta),confirm)
+app.on('second-instance',()=>{if(win){win.restore();win.show();win.focus()}})
+const pending=new Map()
+function request(action,arg){
+  if(!worker){
+    worker=new Worker(path.join(__dirname,'lib/worker.cjs'),{workerData:{file:accounts.file(),key:accounts.master,signedIn:!!accounts.user}})
+    worker.on('message',({n,error,data})=>{
+      const cb=pending.get(n)
+      if(cb){pending.delete(n);error?cb.reject(Error(error)):cb.resolve(data)}
+    })
+    worker.on('error',e=>console.error(e))
+    worker.on('exit',()=>{
+      worker=null
+      for(const p of pending.values())p.reject(Error('后台服务已停止，请重试'))
+      pending.clear()
+    })
+  }
+  return new Promise((resolve,reject)=>{
+    const n=++num
+    pending.set(n,{resolve,reject})
+    worker.postMessage({n,action,arg})
+  })
+}
+async function pick(title,folder=false,ext='json',defaultPath=undefined) {
+  return (await dialog.showOpenDialog(win,{title,defaultPath,properties:[folder?'openDirectory':'openFile'],filters:folder?[]:[{name:ext,extensions:[ext]}]})).filePaths[0]
+}
+async function confirm(message,detail) {
+  return (await dialog.showMessageBox(win,{type:'question',buttons:['取消','确认'],defaultId:0,cancelId:0,message,detail})).response===1
+}
+async function relocate(){
+  if(accounts.configured&&accounts.user?.id!=='owner')throw Error('只有首个账户可更换所有账户的存储路径')
+  if(accounts.active!==1)throw Error('请等待当前操作完成')
+  accounts.changing=true
+  try{
+    const folder=smoke?app.getPath('userData'):await pick('选择新位置，将创建独立的 Daylog 子目录',true)
+    if(!folder||(!smoke&&!await confirm('迁移所有账户的数据到新目录？',folder+'\n复制数据库与附件并校验后切换，旧目录保留为备份。请勿在迁移期间关闭程序。')))return false
+    detach()
+    if(worker){await request('prepareMove');await worker.terminate()}
+    let next
+    const target=await copyWorkspace(accounts.root,folder,p=>win.webContents.send('daylog-progress',p),target=>{
+      next=new DatabaseSync(path.join(target.root,'daylog.sqlite'))
+      try{
+        next.exec('PRAGMA busy_timeout=4000')
+        publish(app.getPath('userData'),target)
+      }catch(e){next.close();throw e}
+    })
+    const old=accounts.db
+    accounts.root=target.root
+    accounts.db=next
+    old.close()
+    return true
+  }finally{accounts.changing=false}
+}
+async function saveAttachment(id){
+  const item=await request('attachment',{id})
+  if(!item||!/^[a-f0-9-]{36}$/.test(id))throw Error('附件不存在')
+  const file=location(accounts.file(),id)
+  const st=await fs.promises.lstat(file)
+  if(!st.isFile()||st.size!==require('./lib/crypto.cjs').diskSize(item.size))throw Error('附件已丢失或损坏')
+  const result=await dialog.showSaveDialog(win,{title:'另存附件',defaultPath:path.basename(item.name)})
+  if(result.canceled)return false
+  const dest=path.resolve(result.filePath)
+  if(dest.toLowerCase().startsWith((accounts.root+path.sep).toLowerCase()))throw Error('请选择 Daylog 数据目录以外的位置')
+  const {chunks,subkey}=require('./lib/crypto.cjs')
+  const output=await fs.promises.open(dest,'wx')
+  try{
+    await require('node:stream/promises').pipeline(chunks(file,subkey(accounts.master,'media'),id,item.size),output.createWriteStream())
+  }catch(e){await output.close();await fs.promises.unlink(dest);throw e}
+  finally{await output.close()}
+  return true
+}
+function reserved(){
+  return [process.env.SystemRoot,process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.ProgramData,app.getPath('userData'),accounts.root,app.getAppPath(),path.dirname(process.execPath)]
+}
+async function moveFolder(arg){
+  if(transferring)throw Error('已有移动任务正在进行')
+  transferring=true
+  try{
+    const from=folders.source,folder=folders.parent
+    if(!from||!folder||arg.source!==from||arg.parent!==folder)throw Error('请重新选择两个目录')
+    const job=plan(from,folder,reserved())
+    if(!await confirm('确认移动整个文件夹？',job.from+'\n→ '+job.to+'\n移动后原路径将不再可用。跨盘中断可能只完成部分文件。'))return
+    const dest=await transfer(job,reserved())
+    folders={}
+    return dest
+  }finally{transferring=false}
+}
+async function handle(action,arg) {
+  switch(action) {
+    case 'min':win.minimize();return
+    case 'max':win.isMaximized()?win.unmaximize():win.maximize();return
+    case 'close':win.close();return
+    case 'pickTransfer':{
+      if(!['source','parent'].includes(arg)||transferring)throw Error('请稍后再试')
+      const dir=await pick(arg==='source'?'选择要移动的文件夹':'选择目标父目录',true)
+      if(dir)folders[arg]=dir
+      return dir
+    }
+    case 'moveFolder':return moveFolder(arg)
+    case 'threshold':return request(action,arg)
+    case 'storage':{
+      const current=await request('usage')
+      return {root:accounts.root,...current,warnings:warning(current,current.alpha)}
+    }
+    case 'relocate':return relocate()
+    case 'saveAttachment':return saveAttachment(arg.id)
+    case 'checkUpdate':case 'installUpdate':{
+      if((smoke&&action==='installUpdate')||!app.isPackaged||!fs.existsSync(path.join(path.dirname(process.execPath),'Daylog.feed')))throw Error('请使用 Windows 安装版检查更新')
+      const updater=require('./lib/update.cjs')
+      const release=updater.check(app.getVersion())
+      if(action==='checkUpdate'){
+        updateOffer=release
+        return release?{version:release.version,bytes:release.bytes}:null
+      }
+      if(!release||!updateOffer||release.sha256!==updateOffer.sha256||release.version!==updateOffer.version||arg!==release.version)throw Error('版本已变化，请重新检查')
+      if(accounts.active!==1||transferring||models.current||hub?.db.prepare("SELECT 1 FROM delegation WHERE status IN ('queued','running','starting','waiting','reviewing','localRunning') LIMIT 1").get())throw Error('请先完成正在运行的任务')
+      installing=true
+      try{
+        await updater.launch(release,app)
+        app.quit()
+      }catch(e){installing=false;throw e}
+      return
+    }
+    case 'modelGuide':{
+      const guide=arg==='ollama'?'https://docs.ollama.com/openai':arg==='studio'?'https://lmstudio.ai/docs/developer/openai-compat':''
+      if(!guide)throw Error('未知指南')
+      if(!smoke)await shell.openExternal(guide)
+      return
+    }
+    case 'profileRemove':
+      if(!await confirm('删除这条模型配置？','保存的密钥将随配置移除，已经保存的对话仍可查看。'))return models.run('modelRead')
+      return models.run(action,arg)
+    case 'reviewRemoval':{
+      const detail=await request('reviewRemoval',arg)
+      const key=require('node:crypto').randomUUID()
+      removal={key,action:arg.action,id:arg.id,generation:accounts.generation,expires:Date.now()+120000,detail}
+      return {key,...detail}
+    }
+    case 'applyRemoval':{
+      const entry=removal
+      removal=null
+      if(!entry||entry.key!==arg||entry.generation!==accounts.generation||entry.expires<Date.now())throw Error('确认已过期，请重新操作')
+      return request('applyRemoval',entry)
+    }
+    case 'voiceReady':require('./lib/asr.cjs').voiceModel();allowAudioUntil=Date.now()+15000;return true
+    case 'transcribe':return require('./lib/asr.cjs').transcribe(arg)
+    case 'jobs':return center().snapshot()
+    case 'jobProject':{
+      const dir=await pick('选择已在 T3 Code 中打开的项目目录',true)
+      if(dir)return center().setProject(dir)
+      return
+    }
+    case 'localScope':{
+      const scope=arg==='reset'?'':await pick('选择本次查找范围',true)
+      if(scope!==undefined)center().desktop.scope=scope
+      return center().desktop.scope||''
+    }
+    case 'openMatches':return center().openMatches(arg)
+    case 'intentRead':return center().intentModel()
+    case 'intentModel':return center().setIntentModel(arg)
+    case 'intentCancel':return center().cancelSubmission()
+    case 'jobSubmit':return center().submit(arg)
+    case 'jobApprove':return center().approve(arg)
+    case 'jobAction':return center().action(arg.id,arg.action)
+    case 'jobOpen':{
+      const job=center().get(arg),link=safeLink(job.threadId,job.link)
+      if(!link)throw Error('暂无 T3 会话地址')
+      await shell.openExternal(link);return
+    }
+    case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
+    case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'localModels':case 'modelTest':case 'cancelModel':
+      return models.run(action,arg)
+    case 'mediaBegin':case 'mediaChunk':case 'mediaAbort':case 'omit':case 'includeSource':
+      return request(action,arg)
+    case 'copy':clipboard.writeText(arg);return true
+    case 'export':{
+      const result=await dialog.showSaveDialog(win,{defaultPath:'Daylog-'+arg.date+'.md',filters:[{name:'Markdown',extensions:['md']}]})
+      if(result.canceled)return false
+      if(!/\.md$/i.test(result.filePath))throw Error('请保存为 .md 文件')
+      await fs.promises.writeFile(result.filePath,arg.text,'utf8');return true
+    }
+    case 'installTool':case 'updateTool':{
+      const file=await pick(action==='updateTool'?'选择同一工具的新版清单':'安装工具清单',false,'json',path.join(__dirname,'plugins'))
+      if(file)return request(action,{id:arg?.id,path:file})
+      return
+    }
+    case 'install':{
+      const file=await pick('选择插件清单',false,'json',path.join(__dirname,'plugins'))
+      if(file)return request('install',file)
+      return
+    }
+    case 'enable':{
+      const {id,enabled}=arg, {sources,plugins,labels}=await request('state')
+      const plugin=plugins.find(p=>p.id===id)
+      let file=sources[id]?.path
+      if(enabled&&!file&&plugin?.kind!=='tool'){
+        if(id==='code')file=path.join(app.getPath('appData'),'Code','User','History')
+        else if(['chrome','edge'].includes(id)){
+          const vendor=id==='edge'?'Microsoft/Edge':'Google/Chrome'
+          file=path.join(process.env.LOCALAPPDATA,vendor,'User Data','Default','History')
+        }else if(['folder','git'].includes(id))file=await pick('选择本地目录',true)
+        else if(plugin?.kind==='source') file=await pick('选择数据文件')
+        if(!file)return
+        connection={id,file,key:require('node:crypto').randomUUID(),generation:accounts.generation,expires:Date.now()+120000}
+        return {confirm:true,key:connection.key,file,name:labels[id]||plugin.name}
+      }
+      return request('enable',{id,enabled:!!enabled,path:file})
+    }
+    case 'connectSource':{
+      const c=connection;connection=null
+      if(!c||arg!==c.key||c.generation!==accounts.generation||Date.now()>c.expires)throw Error('连接请求已过期')
+      return request('enable',{id:c.id,path:c.file,enabled:true})
+    }
+    case 'loadSaved':return request(action,arg)
+    case 'autoList':return auto.list()
+    case 'autoAdd':{
+      const target=await pick('选择登录时启动的程序',false,'exe')
+      if(target&&await confirm('每次登录 Windows 时运行此程序？',target))auto.add(target)
+      return auto.list()
+    }
+    case 'autoRemove':
+      if(await confirm('取消此应用的登录自启？',arg))auto.remove(arg)
+      return auto.list()
+    case 'state':{const state=await request('state');if(!state.demo)center();return state}
+    case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
+      return request(action,arg)
+    default:throw Error('不支持的操作')
+  }
+}
+app.whenReady().then(async()=>{
+  const home=app.getPath('userData')
+  let root
+  try{root=smoke?rootFor(home):await initialize(home)}
+  catch(e){
+    if(smoke||process.argv.includes('--migrate-storage')||fs.existsSync(path.join(home,'daylog-storage.json')))throw e
+    dialog.showErrorBox('首次迁移未完成','将继续使用原数据目录。请检查 F 盘或在设置里选择其他位置。\n'+e.message)
+    root=home
+  }
+  if(!smoke&&process.argv.includes('--migrate-storage')){app.exit(root===home?2:0);return}
+  accounts=new Accounts(root,safeStorage,Date.now,smoke?undefined:()=>require('./lib/fingerprint.cjs').verifyFingerprint(win))
+  app.setAppUserModelId('local.daylog.manager')
+  const installed=!smoke&&fs.existsSync(path.join(path.dirname(process.execPath),'Daylog.ico'))
+  auto=startup(smoke?path.join(app.getPath('userData'),'Startup'):path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs/Startup'),shell,installed?process.execPath:undefined)
+  protocol.handle('daylog-media',req=>serveMedia(req,accounts,request))
+  session.defaultSession.setPermissionCheckHandler((wc,perm,origin,detail)=>wc===win?.webContents&&perm==='media'&&detail.mediaType==='audio'&&Date.now()<allowAudioUntil)
+  session.defaultSession.setPermissionRequestHandler((wc,perm,cb,detail)=>{
+    const permitted=wc===win?.webContents&&perm==='media'&&detail.mediaTypes?.length===1&&detail.mediaTypes[0]==='audio'&&Date.now()<allowAudioUntil
+    cb(!!permitted)
+  })
+  win=new BrowserWindow({width:1240,height:840,minWidth:965,minHeight:710,frame:false,show:false,backgroundColor:'#fafaf9',icon:path.join(__dirname,'ui/icon.png'),webPreferences:{offscreen:smoke,preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
+  win.setMenu(null)
+  win.on('close',e=>{if(transferring||accounts.changing)e.preventDefault()})
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+  win.webContents.on('will-navigate',(e,url)=>{if(url!==win.webContents.getURL())e.preventDefault()})
+  const sendSize=()=>win.webContents.send('daylog-size',win.isMaximized())
+  win.on('maximize',sendSize)
+  win.on('unmaximize',sendSize)
+  win.on('app-command',(e,command)=>{
+    if(['browser-backward','browser-forward'].includes(command)){
+      e.preventDefault()
+      win.webContents.send('daylog-nav',command==='browser-backward'?'back':'forward')
+    }
+  })
+  ipcMain.handle('daylog',async(e,action,arg,generation)=>{
+    if(e.senderFrame!==win.webContents.mainFrame)throw Error('无效的请求')
+    try{
+      if(installing)throw Error('正在安装更新')
+      if(action==='size')return {data:win.isMaximized()}
+      if(['min','max','close'].includes(action))return {data:await handle(action,arg)}
+      const data=await accounts.dispatch(action,arg,generation,handle,stopWorkspace)
+      return {data}
+    }catch(err){return {error:err.message}}
+  })
+  const expiryCheck=setInterval(checkExpiry,1000)
+  expiryCheck.unref()
+  powerMonitor.on('resume',checkExpiry)
+  win.on('focus',checkExpiry)
+  win.on('closed',()=>{clearInterval(expiryCheck);powerMonitor.off('resume',checkExpiry)})
+  await win.loadFile(path.join(__dirname,'ui/index.html'))
+  if(smoke)await require('./tests/smoke.cjs')({win,app,auto,request,accounts,checkExpiry})
+  else win.show()
+}).catch(e=>{console.error(e);if(!smoke&&!process.argv.includes('--migrate-storage'))dialog.showErrorBox('拾光无法打开数据目录','请检查存储磁盘是否已连接。\n'+e.message);app.exit(1)})
+app.on('window-all-closed',()=>app.quit())
+}
