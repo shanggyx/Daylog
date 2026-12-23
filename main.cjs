@@ -121,7 +121,19 @@ async function checkExpiry(){
   finally{locking=false}
 }
 const models=new ModelService(request,safeStorage,delta=>win.webContents.send('daylog-delta',delta),confirm)
-app.on('second-instance',()=>{if(win){win.restore();win.show();win.focus()}})
+let windowReady=false,activateOnLoad=process.argv.includes('--daylog-after-update')||process.env.DAYLOG_RESTART==='1'
+// Older update helpers pass installer paths on to the first restarted process.
+for(const key of ['DAYLOG_SETUP','DAYLOG_HASH','DAYLOG_TEMP','DAYLOG_EXE','DAYLOG_RESTART','DAYLOG_RESTART_V2'])delete process.env[key]
+function activateWindow(){
+  if(!windowReady||!win||win.isDestroyed()){
+    activateOnLoad=true
+    return
+  }
+  if(win.isMinimized())win.restore()
+  win.show()
+  win.focus()
+}
+app.on('second-instance',activateWindow)
 const pending=new Map()
 function request(action,arg){
   if(!worker){
@@ -428,7 +440,9 @@ app.whenReady().then(async()=>{
     })
   }
   await win.loadFile(path.join(__dirname,'ui/index.html'))
+  windowReady=true
   if(smoke)await require('./tests/smoke.cjs')({win,app,auto,request,accounts,checkExpiry})
+  else if(activateOnLoad)activateWindow()
   else win.show()
 }).catch(e=>{console.error(e);if(!smoke&&!process.argv.includes('--migrate-storage'))dialog.showErrorBox('拾光无法打开数据目录','请检查存储磁盘是否已连接。\n'+e.message);app.exit(1)})
 app.on('window-all-closed',()=>app.quit())

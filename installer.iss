@@ -149,12 +149,39 @@ begin
     Result := '检测到同名快捷方式指向其他程序。请先将其重命名，或取消对应选项。';
 end;
 
+{ Versions through 0.8.6 have a fire-and-forget restart. Ask the interactive
+  desktop to open the updated app independently of the old installer's process
+  tree. A subsequent launch by the old helper activates the same instance. }
+procedure ReopenFromLegacyUpdater;
+var
+  Code: Integer;
+  Target, Command: String;
+begin
+  Target := ExpandConstant('{app}\Daylog.exe');
+  if not WizardSilent or (GetEnv('DAYLOG_RESTART') <> '1') or
+     (GetEnv('DAYLOG_RESTART_V2') = '1') or
+     (CompareText(GetEnv('DAYLOG_EXE'), Target) <> 0) or
+     (CompareText(GetEnv('DAYLOG_SETUP'), ExpandConstant('{srcexe}')) <> 0) then exit;
+  { Win32 automation requires typed by-reference parameters for FindWindowSW.
+    The command is constant. Both paths were checked above and are not code. }
+  Command := '-NoProfile -NonInteractive -WindowStyle Hidden -Command ' +
+    '$ErrorActionPreference=''Stop''; $shell=New-Object -ComObject Shell.Application; ' +
+    '$desktop=$shell.Windows().FindWindowSW(0,$null,8,[ref]([int]0),1); ' +
+    '$desktop.Document.Application.ShellExecute($env:DAYLOG_EXE,''--daylog-after-update'',[IO.Path]::GetDirectoryName($env:DAYLOG_EXE),''open'',1)';
+  if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Command,
+      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+    Log('Daylog legacy restart requested from desktop')
+  else
+    Log('Daylog desktop unavailable, legacy updater will start the app');
+end;
+
 // A public installer must not carry the publisher's local folder path.
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Feed: String;
   Lines: TArrayOfString;
 begin
+  if CurStep = ssDone then ReopenFromLegacyUpdater;
   if CurStep = ssPostInstall then begin
     Feed := ExpandConstant('{app}\Daylog.feed');
     if not FileExists(Feed) then begin
