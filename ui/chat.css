@@ -142,3 +142,23 @@ dialog:has(.browse-pane){width:min(80vw,900px)}
 .browse-row{width:100%;gap:12px;justify-content:flex-start;padding:9px}
 #fileFilter{margin-top:12px}
 #goalText,#pythonCode,#memoryText{width:100%;resize:vertical}
+
+dialog:has(.goal-form){width:min(640px,90vw)}
+.goal-form label{display:flex;flex-direction:column;gap:5px;margin:0;min-width:0}
+.goal-form input,.goal-form select,.goal-form button{min-width:0;width:100%}
+.goal-form,.goal-grid,#goalProjectBox{display:grid;gap:12px}
+.goal-grid{grid-template-columns:1fr 1fr}
+.goal-form [hidden]{display:none!important}
+.goal-form .sub{margin:0;line-height:1.6}
+.goal .setting-row{flex-wrap:wrap}
+.goal .grow{min-width:180px}
+
+dialog:has(.goal-form){width:min(720px,92vw);max-height:94vh;padding:18px 22px}
+.goal-form #goalText{min-height:62px;height:68px}
+.goal-form input,.goal-form textarea,.goal-form select{margin:0;padding:7px 10px}
+.goal-form,#goalProjectBox{gap:9px}
+#goalProjectBox,.goal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.goal-form label{font-size:13px}
+.goal-form label button{height:36px}
+.goal-form .sub{font-size:12px}
+dialog:has(.goal-form) .actions{position:sticky;bottom:-18px;background:var(--surface);padding:10px 0}

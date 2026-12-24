@@ -181,7 +181,7 @@ function centerMount(){
   if(view==='center'){
     paintJobs()
     frequentTimer=setInterval(()=>{if(!switching&&!moving&&view==='center')refreshJobs().catch(()=>{})},30000)
-    pollTimer=setInterval(()=>{if(!switching&&!moving&&workspace.jobs?.some(inFlight))refreshJobs().catch(()=>{})},2200)
+    pollTimer=setInterval(()=>{if(!switching&&!moving&&(workspace.jobs?.some(inFlight)||workspace.goals?.some(g=>g.status==='active')))refreshJobs().catch(()=>{})},2200)
   }
 }
 function paintOptions(){

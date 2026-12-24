@@ -145,10 +145,43 @@ async function extraAction(a,v=''){
   }
 }
 
+async function goalDialog(text){
+  if(!profilesCache.length)return modelSettings()
+  const info=await call('jobs')
+  const choices=[['api','文字模型'],['auto','T3 自动委派'],['chain','T3 三阶段协作'],['codex','Codex'],['antigravity','Antigravity'],['cursor','Cursor']]
+  dialog('持续目标',`<div class="goal-form">
+    <label>目标<textarea id="goalText" maxlength="2000" rows="3" placeholder="描述目标和要交付的成果">${esc(text||jobDraft)}</textarea></label>
+    <div class="goal-grid"><label>执行成员<select id="goalRoute">${choices.map(([id,t])=>'<option value="'+id+'">'+t+'</option>').join('')}</select></label>
+    <label>执行模型<select id="goalModel">${modelOptions()}</select><input id="goalEngine" maxlength="160" hidden></label></div>
+    <div id="goalProjectBox" hidden><label>T3 项目${btn('extraProject',icon('folder-open')+'<span id="goalPath" class="clip">'+esc(info.project||'选择已在 T3 打开的项目')+'</span>','outline')}</label>
+    <label>必需文件（可选）<input id="goalFile" maxlength="250" placeholder="项目内相对路径，例如 reports/result.md"></label></div>
+    <label>验收标准<input id="goalCriteria" maxlength="800" placeholder="例如通过全部测试，附测试输出。留空则按目标验收"></label>
+    <label>独立验收模型<select id="goalJudge">${modelOptions()}</select></label>
+    <div class="goal-grid"><label>未通过时<select id="goalMinutes"><option value="0">立即返工</option><option value="5">间隔 5 分钟</option><option value="15">间隔 15 分钟</option><option value="60">每小时</option><option value="1440">每天</option><option value="10080">每周</option></select></label>
+    <label>最多执行轮数<input id="goalLimit" type="number" min="1" max="30" value="3"></label></div>
+    <p id="goalHint" class="sub"></p></div>`,btn('extraCreate','授权并开始','primary'))
+  $('#goalPath').dataset.project=info.project||''
+  $('#goalRoute').onchange=()=>{
+    const route=$('#goalRoute').value,api=route==='api'
+    $('#goalModel').hidden=!api
+    $('#goalProjectBox').hidden=api
+    $('#goalEngine').hidden=api
+    $('#goalEngine').readOnly=['auto','chain'].includes(route)
+    $('#goalEngine').value=info.providers[route]?.[1]||''
+    $('#goalHint').textContent=(api?'执行模型只处理文字。':'T3 成员可修改项目、运行命令和调用外部服务。')+'每轮把目标、验收标准和回执交给验收模型，云端可能计费。通过或达到上限即结束，审批和异常暂停等待核对。'
+  }
+  $('#goalRoute').onchange()
+}
+function goalInput(){
+  const route=$('#goalRoute').value
+  return {action:'create',text:$('#goalText').value,route,model:route==='api'?$('#goalModel').value:$('#goalEngine').value.trim(),
+    project:route==='api'?'':$('#goalPath').dataset.project,file:$('#goalFile').value.trim(),criteria:$('#goalCriteria').value,
+    review:$('#goalJudge').value,limit:Number($('#goalLimit').value),minutes:Number($('#goalMinutes').value)}
+}
 function goalRows(goals=workspace.goals){
-  return goals.map(g=>'<section class="card goal">'+item(esc(g.text.slice(0,65)),esc(apiLabel(g.model))+' · '+g.round+'/'+g.limit+' 轮 · '+(g.status==='active'?'下次检查 '+new Date(g.next).toLocaleString():g.status==='finished'?'已结束':'已暂停')+' '+esc(g.note),
+  return goals.map(g=>'<section class="card goal">'+item(esc(g.text.slice(0,65)),esc(g.project?routes[g.route][1]+' · '+g.project:apiLabel(g.model))+(g.review?' · 验收 '+esc(apiLabel(g.review)):'')+' · '+g.round+'/'+g.limit+' 轮 · '+(g.status==='active'?(g.phase==='done'?'等待下轮 · '+new Date(g.next).toLocaleString():jobNames[g.phase]||'等待委派'):g.status==='finished'?'已结束':'已暂停')+' '+esc(g.note),
     (g.last?btn('extraReceipt','最近回执','link',g.last):'')+
-    (g.status==='active'?btn('extraPause','暂停','outline',g.id):g.status==='paused'&&g.round<g.limit?btn('extraResume','继续','outline',g.id):'')+
+    (g.status==='active'?btn('extraPause','暂停','outline',g.id):g.status==='paused'&&(g.round<g.limit||g.phase==='queued')?btn('extraResume','继续','outline',g.id):'')+
     btn('extraRemove','移除','link',g.id))+'</section>').join('')
 }
 let browseInfo,browseURL
@@ -206,16 +239,24 @@ async function workAction(a,v){
       try{box.textContent=await call('python',$('#pythonCode').value)}catch(e){box.textContent=e.message}
       return
     }
-    case 'extraGoal':
-      if(!profilesCache.length)return modelSettings()
-      return dialog('持续目标','<textarea id="goalText" maxlength="2000" rows="4" placeholder="描述可分轮推进的文字目标和完成条件">'+esc(v||jobDraft)+'</textarea><label>执行模型<select id="goalModel">'+modelOptions()+'</select></label><div class="flex"><label>执行间隔<select id="goalMinutes"><option value="5">5 分钟</option><option value="15">15 分钟</option><option value="60" selected>每小时</option><option value="1440">每天</option><option value="10080">每周</option></select></label><label>最多轮数<input id="goalLimit" type="number" min="1" max="30" value="3"></label></div><p class="sub">立即委派首轮，仅在登录时继续。每轮向所选模型发送目标和上次回执，云端可能计费。模型报告完成或达到上限即停止。暂停或移除只影响后续轮次。</p>',btn('extraCreate','授权并开始','primary'))
+    case 'extraGoal':return goalDialog(v)
+    case 'extraProject':{
+      const button=$('#goalPath'),p=await call('jobProject')
+      if(p&&button.isConnected){
+        button.textContent=p
+        button.dataset.project=p
+        if(view==='center')await refreshJobs()
+      }
+      return
+    }
     case 'extraReceipt':{
       const j=await call('goalReceipt',v)
-      return dialog('目标回执', '<pre class="task-output">'+esc(j.answer||j.note||jobNames[j.status])+'</pre>')
+      return dialog('目标回执', '<pre class="task-output">'+esc([j.evaluation,j.note,j.answer].filter(Boolean).join('\n\n')||jobNames[j.status])+'</pre>')
     }
     case 'extraPause':case 'extraResume':case 'extraRemove':case 'extraCreate':{
       const action=a.slice(5).toLowerCase()
-      await call('goalChange',action==='create'?{action,text:$('#goalText').value,model:$('#goalModel').value,limit:Number($('#goalLimit').value),minutes:Number($('#goalMinutes').value)}:{action,id:v})
+      const result=await call('goalChange',action==='create'?goalInput():{action,id:v})
+      if(result===false)return
       modal.close()
       if(action==='create')notify('目标已加入任务中心')
       return view==='center'?refreshJobs():go('center')

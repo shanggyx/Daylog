@@ -1,27 +1,49 @@
 'use strict'
 let pluginTab='sources',sourceCounts={}
+const rootType=id=>id.split(':')[0]
+const rootKeys=()=>Object.keys(state.sources).filter(id=>['folder','git'].includes(rootType(id))&&state.sources[id].path)
+function addRoots(){
+  return btn('addRoot',icon('folder-plus')+'添加文件夹','outline','folder')+btn('addRoot',icon('git-branch')+'添加仓库','outline','git')
+}
+function rootStatus(id,s){
+  if(rootType(id)!=='folder')return '当前分支'
+  return (s.recursive?'含子目录':'仅顶层')+(s.found>10000?' · 共 '+s.found+' 个文件，本次取最近 1 万个':'')+(s.skipped?' · '+s.skipped+' 项不可访问':'')
+}
+function rootOverview(groups){
+  const ids=rootKeys()
+  if(state.demo||!ids.length)return ''
+  return '<section class="card roots">'+cardTitle('文件夹与仓库',addRoots())+ids.map(id=>{
+    const s=state.sources[id],count=groups.find(g=>g.id===id)?.count||0
+    const status=!s.enabled?'已暂停':s.error?'同步失败':s.summarize===false?'已排除总结':state.pendingCounts[id]?'副本未加载':!s.last?'待同步':count?'本期 '+count+' 条':'本期无可总结记录'
+    return '<div class="flex root-line">'+badge(rootType(id))+'<div class="grow clip" title="'+esc(s.path)+'"><b>'+esc(state.labels[id])+'</b><div class="sub">'+status+' · '+rootStatus(id,s)+'</div></div>'+
+      (s.enabled&&s.summarize===false?btn('includeSource','参与总结','link',id):'')+
+      (state.pendingCounts[id]?btn('loadOverview','加载副本','link',id):s.last?btn('sourceHistory','全部时间','link',id):'')+
+      (!s.enabled?btn('toggle','恢复同步','outline',id):rootType(id)==='folder'&&!s.recursive?btn('syncTree','含子目录同步','outline',id):btn('syncOne','同步','outline',id))+'</div>'
+  }).join('')+'</section>'
+}
 function workBar(title,history=false){
   const action=btn('nav',icon('list-filter')+'管理来源','outline','plugins')
   const tabs='<div class="history-tabs flex">'+[['home','整体概览'],['history','历史明细']].map(([id,t])=>btn('nav',t,view===id?'selected':'',id)).join('')+grow+
     (state.hidden?btn('loadSaved',icon('archive-restore')+'加载已保存副本 · '+Object.values(state.pendingCounts).reduce((a,b)=>a+b,0)+' 条','link'):'')+'</div>'
   const period=history&&filters.all?'':'<div class="period-row flex">'+dates()+(unit==='live'?'':btn('now',icon('calendar-days')+'回到今天','link'))+'</div>'
-  return heading('历史记录',action+syncBtn())+tabs+period
+  return heading('历史记录',(!history&&!state.demo&&!rootKeys().length?addRoots():'')+action+syncBtn())+tabs+period
 }
 function pluginView(){
-  const builtins={chrome:'网页标题、网址与访问时间',edge:'网页标题、网址与访问时间',code:'本地历史中的文件保存记录',git:'选择一个仓库，读取当前分支提交',folder:'选择文件夹，读取最近修改的文件'}
-  const sources=[...Object.keys(builtins).map(id=>({id,name:state.labels[id]})),...state.plugins.filter(p=>p.kind==='source')]
+  const builtins={chrome:'网页标题、网址与访问时间',edge:'网页标题、网址与访问时间',code:'本地历史中的文件保存记录',git:'可多选仓库，读取当前分支提交',folder:'可多选文件夹，支持子目录'}
+  const sources=[...[...Object.keys(builtins),...rootKeys().filter(id=>id.includes(':'))].map(id=>({id,name:state.labels[id]})),...state.plugins.filter(p=>p.kind==='source')]
   const enabled=p=>!!state.sources[p.id]?.enabled
   const connected=sources.filter(enabled),unused=sources.filter(p=>!enabled(p))
   const ext=pluginTab==='extensions'
   function sourceRow(p){
     const {id,name}=p,s=state.sources[id]||{},on=enabled(p),summary=on&&s.summarize!==false,n=sourceCounts[id]||0
     const detail=(['chrome','edge'].includes(id)?'只读链接 · ':'')+(s.path||builtins[id]||'从 JSON 数组文件读取活动')
-    const head='<div class="flex source-name">'+badge(id)+'<div class="grow"><h3>'+esc(name)+(p.kind?' <small>扩展</small>':'')+'</h3><div class="sub clip" title="'+esc(detail)+'">'+esc(detail)+'</div></div></div>'
+    const head='<div class="flex source-name">'+badge(rootType(id))+'<div class="grow"><h3>'+esc(name)+(p.kind?' <small>扩展</small>':'')+'</h3><div class="sub clip" title="'+esc(detail)+'">'+esc(detail)+'</div></div></div>'
     const status=on?'<span class="source-live">'+(s.error?(n?'同步失败，保留已加载记录':'同步失败'):s.last?'上次同步 '+dateText(s.last)+' '+time(s.last):'已连接')+'</span>':s.path?'<span class="sub">同步已暂停</span>':''
     const records=n?btn('sourceHistory','查看已加载的 '+n+' 条'+icon('chevron-right'),'link',id):'<span class="sub">本次未加载</span>'
-    const toggle=btn('toggle',on?'暂停同步':s.path?'恢复同步':icon('plus')+'连接',on||s.path?'outline':'connect',id)
+    const root=['folder','git'].includes(rootType(id))
+    const toggle=btn(root&&!s.path?'addRoot':'toggle',on?'暂停同步':s.path?'恢复同步':icon('plus')+'连接',on||s.path?'outline':'connect',id)
     return '<article class="source-row"><div class="flex">'+head+grow+(on?btn('syncOne',icon('refresh-cw')+'同步','outline',id):'')+toggle+'</div>'+
-      (on||s.path||n?'<div class="source-strip flex">'+status+records+grow+(on?btn('includeSource',icon(summary?'check-square':'square')+'参与总结',summary?'participating':'outline',id):'')+(s.path?btn('clear',icon('unlink')+'断开','link',id):'')+'</div>':'')+
+      (on||s.path||n?'<div class="source-strip flex">'+status+(root?'<span class="sub">'+rootStatus(id,s)+'</span>':'')+records+grow+(on&&rootType(id)==='folder'?btn(s.recursive?'syncTop':'syncTree',s.recursive?'改为仅同步顶层':'含子目录同步','link',id):'')+(on?btn('includeSource',icon(summary?'check-square':'square')+'参与总结',summary?'participating':'outline',id):'')+(s.path?btn('clear',icon('unlink')+'断开','link',id):'')+'</div>':'')+
       (state.pendingCounts[id]||state.archives[id]?'<div class="flex sub archive-strip">'+(state.archives[id]?'浏览器旧副本':'拾光加密副本')+' · '+(state.archives[id]||state.pendingCounts[id])+' 条 · '+(state.pendingCounts[id]?'未加载':'已加载')+grow+
         (state.pendingCounts[id]?btn('loadSource','加载此来源副本','link',id):'')+(state.archives[id]?btn('clearArchive','清理拾光旧副本','link',id):'')+'</div>':'')+
       (s.error?'<div class="message">'+esc(s.error)+'</div>':'')+'</article>'
@@ -34,6 +56,7 @@ function pluginView(){
   }
   const group=(title,list)=>list.length?'<div class="section flex"><h2>'+title+'</h2><span class="count">'+list.length+'</span></div><div class="card sources">'+list.map(sourceRow).join('')+'</div>':''
   return heading('数据源与插件',ext?btn('install',icon('plus')+'安装插件','primary'):connected.length?btn('sync',icon('refresh-cw')+'同步全部','outline'):'')+
+    (!ext?'<div class="flex root-add">'+addRoots()+'</div>':'')+
     '<div class="seg source-tabs">'+btn('pluginTab','数据源',!ext?'sel':'','sources')+btn('pluginTab','扩展插件 · '+state.plugins.length,ext?'sel':'','extensions')+'</div>'+
     (ext?'<p class="muted section">安装本机 JSON 清单，为工具箱添加工具，或为工作记录添加新的数据来源。</p><div class="card section">'+(state.plugins.map(extension).join('')||empty('尚未安装扩展插件'))+'</div>':
     '<p class="muted section">'+(connected.length?'切页不会同步。选择「同步」读取原应用，选择「加载」查看拾光中已保存的副本。浏览器只读链接到原文件，退出后释放本次读取的记录。':'连接后手动同步。浏览器只读链接到原文件，退出后释放本次读取的记录。')+'</p>'+group('已连接',connected)+group('可连接',unused))

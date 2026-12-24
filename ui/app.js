@@ -49,7 +49,7 @@ function heading(title,more=''){
 const cardTitle=(title,more='')=>'<div class="cardhead"><h2>'+title+'</h2>'+grow+more+'</div>'
 const syncBtn=()=>btn('sync',icon('refresh-cw')+'同步记录','outline')
 function rows(items,full=false){
-  return items.map((r,i)=>btn('detail',badge(r.source)+
+  return items.map((r,i)=>btn('detail',badge(rootType(r.source))+
     `<div class="grow"><b class="clip">${esc(r.title)}</b><div class="sub clip">${esc(r.name)}${r.attachments?.length?' · 附件 '+r.attachments.length:''}${r.disabled||r.omitted?' · 不参与总结':''}${r.detail?'　·　'+esc(r.detail):''}</div></div><span class="time">${full?dateText(r.ts)+' ':''}${time(r.ts)}</span>${icon('chevron-right')}`,'line',i)).join('')||empty('此处暂无活动')
 }
 function home(){
@@ -59,16 +59,17 @@ function home(){
     <div class="label flex">${icon('sunrise')}${unit==='day'?dateText(when)+'　星期'+'日一二三四五六'[when.getDay()]:r.date}</div>
     <h2>${unit==='day'&&date===homeDate()?'今日工作摘要':({live:'实时工作摘要',hour:'小时工作摘要',day:'当日工作摘要',week:'本周工作摘要',month:'本月工作摘要',year:'年度工作摘要'})[unit]}</h2>
     <p>${esc(r.summary)}</p>
-    <div class="flex">${r.count?btn('copyReport',icon('copy')+'复制摘要','primary')+btn('export',icon('download')+'导出 Markdown','outline'):btn('nav','连接应用'+icon('arrow-up-right'),'primary','plugins')}</div>
+    <div class="flex">${r.count?btn('copyReport',icon('copy')+'复制摘要','primary')+btn('export',icon('download')+'导出 Markdown','outline'):btn('nav',(Object.keys(state.sources).length?'查看来源状态':'连接应用')+icon('arrow-up-right'),'primary','plugins')}</div>
   </div>
+  ${rootOverview(s)}
   ${modelPanel()}
   <div class="grid">
     <div class="card">${cardTitle('最近活动　<span class="count">'+r.count+' 条</span>',btn('periodHistory','查看本期记录'+icon('chevron-right'),'link'))}
       ${rows(data.rows.slice(0,6),unit!=='day')}</div>
     <div class="stack">
       <div class="card">${cardTitle('来源分布',btn('nav','管理来源'+icon('chevron-right'),'link','plugins'))}
-      ${!s.length?empty('尚未接入活动'): `<div class="distribution">${s.map(g=>'<div style="flex:'+g.count+';background:'+(colors[g.id]?.[1]||'#9871ce')+'"></div>').join('')}</div>`+
-      s.map(g=>`<button class="flex stat" data-do="periodHistory" data-val="${esc(g.id)}"><span class="dot" style="--tone:${colors[g.id]?.[1]||'#9871ce'}"></span><span class="grow clip">${esc(g.name)}</span><span>${g.count} 条</span><span class="sub">${Math.round(g.count/r.count*100)}%</span>${icon("chevron-right")}</button>`).join('')}</div>
+      ${!s.length?empty('本期没有参与总结的活动'): `<div class="distribution">${s.map(g=>'<div style="flex:'+g.count+';background:'+(colors[rootType(g.id)]?.[1]||'#9871ce')+'"></div>').join('')}</div>`+
+      s.map(g=>`<button class="flex stat" data-do="periodHistory" data-val="${esc(g.id)}"><span class="dot" style="--tone:${colors[rootType(g.id)]?.[1]||'#9871ce'}"></span><span class="grow clip">${esc(g.name)}</span><span>${g.count} 条</span><span class="sub">${Math.round(g.count/r.count*100)}%</span>${icon("chevron-right")}</button>`).join('')}</div>
       <div class="card">${cardTitle('常用操作')}
       <div class="quick">${btn('note',icon('notebook-pen')+'随手记')}${btn('nav',icon('workflow')+'委派任务','','center')}${btn('nav',icon('message-circle')+'AI 对话','','chat')}</div></div>
     </div>
@@ -215,7 +216,19 @@ async function act(a,v){
     case 'rememberSettings':return rememberDialog()
     case 'forgetPassword':sessionInfo=await call(a);break
     case 'loadSaved':await call('loadSaved',{});generated.clear();break
-    case 'authorizeSource':await call('connectSource',v);modal.close();notify('已连接，按需点击同步');break
+    case 'addRoot':{
+      const result=await call('addRoot',v)
+      if(result)confirmConnection(result,v)
+      return
+    }
+    case 'authorizeSource':{
+      const result=await call('connectSource',$('#syncRoots')?{key:v,sync:$('#syncRoots').checked,recursive:!!$('#recursiveRoots')?.checked}:v)
+      generated.clear();modal.close()
+      const failed=Array.isArray(result)?result.filter(s=>s.error).length:0
+      notify(Array.isArray(result)?'同步成功 '+(result.length-failed)+' 个来源'+(failed?'，失败 '+failed+' 个，请在管理来源中查看':''):'已连接，按需点击同步')
+      break
+    }
+    case 'loadOverview':await call('loadSaved',{id:v});generated.clear();break
     case 'installTool':case 'updateTool':{
       const name=await call(a,{id:v})
       if(name&&modal.open)modal.close()
@@ -232,8 +245,8 @@ async function act(a,v){
       if(v==='plugins')pluginTab='sources'
       return go(v)
     case 'pluginTab':if(pluginTab===v)return;remember();pluginTab=v;break
-    case 'syncOne':{
-      const result=await call('syncOne',{id:v})
+    case 'syncTop':case 'syncTree':case 'syncOne':{
+      const result=await call(a==='syncTop'?'syncTree':a,{id:v,recursive:a!=='syncTop'})
       generated.clear();notify(result.error||'已读取 '+result.count+' 条记录');break
     }
     case 'loadSource':case 'sourceHistory':
@@ -338,7 +351,7 @@ document.addEventListener('click',e=>{
   if((switching||restoring||saving||moving)&&!['min','max','close','cancelUpdate','cancelFinger'].includes(b.dataset.do))return
   if(['back','forward'].includes(b.dataset.do)){navigate(b.dataset.do).catch(fail);return}
   const previous=b.innerHTML
-  if(['sync','syncOne'].includes(b.dataset.do))b.textContent='同步中…'
+  if(['sync','syncOne','syncTree','syncTop'].includes(b.dataset.do))b.textContent='同步中…'
   if(b.dataset.do==='checkUpdate')b.textContent='正在检查…'
   b.disabled=true
   act(b.dataset.do,b.dataset.val).catch(fail).finally(()=>{b.disabled=false;if(['sync','syncOne','checkUpdate'].includes(b.dataset.do))b.innerHTML=previous})

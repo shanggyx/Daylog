@@ -148,7 +148,7 @@ app.on('second-instance',activateWindow)
 const pending=new Map()
 function request(action,arg){
   if(!worker){
-    worker=new Worker(path.join(__dirname,'lib/worker.cjs'),{workerData:{file:accounts.file(),key:accounts.master,signedIn:!!accounts.user}})
+    worker=new Worker(path.join(__dirname,'lib/worker.cjs'),{workerData:{blocked:smoke?[]:[accounts.root,app.getPath('userData')],file:accounts.file(),key:accounts.master,signedIn:!!accounts.user}})
     worker.on('message',({n,error,data})=>{
       const cb=pending.get(n)
       if(cb){pending.delete(n);error?cb.reject(Error(error)):cb.resolve(data)}
@@ -350,7 +350,22 @@ async function handle(action,arg,generation) {
     case 'browseClose':if(viewer?.token===arg)viewer=null;return
     case 'python':return require('./lib/workbench.cjs').python(arg)
     case 'goalReceipt':return center().get(arg)
-    case 'goalChange':return center().goals.change(arg)
+    case 'goalChange':{
+      const hub=center()
+      if(arg.action==='create'&&arg.route!=='api'){
+        const member=require('./lib/t3.cjs').providers[arg.route]?.[2]
+        if(!member||!arg.project||arg.project!==hub.project)throw Error('请选择已在 T3 打开的项目')
+        const judge=hub.profile(arg.review)
+        if(!await confirm('允许 T3 执行并自动返工？',[
+          member+' · '+arg.model+' · 最多 '+arg.limit+' 轮',arg.project,'目标：'+arg.text,
+          '验收：'+(arg.criteria||'按目标验收')+(arg.file?' · 必需文件 '+arg.file:''),
+          '每轮回执会发送至 '+judge.model+' · '+judge.base,
+          '成员可按 T3 权限修改或删除文件、执行命令及调用外部服务。此授权覆盖全部轮次，可能产生费用。'
+        ].join('\n')))return false
+        if(generation!==accounts.generation||hub!==center())throw Error('工作区已切换')
+      }
+      return hub.goals.change(arg)
+    }
     case 'jobs':return center().snapshot()
     case 'jobProject':{
       const dir=await pick('选择已在 T3 Code 中打开的项目目录',true)
@@ -434,6 +449,13 @@ async function handle(action,arg,generation) {
       if(file)return request('install',file)
       return
     }
+    case 'addRoot':{
+      if(!['folder','git'].includes(arg))throw Error('无效类型')
+      const paths=(await dialog.showOpenDialog(win,{title:arg==='git'?'选择 Git 仓库根目录（可多选）':'选择文件夹（可多选）',properties:['openDirectory','multiSelections']})).filePaths
+      if(!paths.length||generation!==accounts.generation)return
+      connection={id:arg,paths,key:require('node:crypto').randomUUID(),generation,expires:Date.now()+120000}
+      return {key:connection.key,file:paths.join('\n'),name:arg==='git'?'Git 仓库':'文件夹',roots:true}
+    }
     case 'enable':{
       const {id,enabled}=arg, {sources,plugins,labels}=await request('state')
       const plugin=plugins.find(p=>p.id===id)
@@ -453,7 +475,12 @@ async function handle(action,arg,generation) {
     }
     case 'connectSource':{
       const c=connection;connection=null
-      if(!c||arg!==c.key||c.generation!==accounts.generation||Date.now()>c.expires)throw Error('连接请求已过期')
+      if(!c||(arg?.key||arg)!==c.key||c.generation!==accounts.generation||Date.now()>c.expires)throw Error('连接请求已过期')
+      if(c.paths){
+        const keys=await request('connectRoots',{type:c.id,paths:c.paths,recursive:arg.recursive})
+        if(arg.sync)return Promise.all(keys.map(id=>request('syncOne',{id})))
+        return
+      }
       return request('enable',{id:c.id,path:c.file,enabled:true})
     }
     case 'loadSaved':return request(action,arg)
@@ -467,7 +494,7 @@ async function handle(action,arg,generation) {
       if(await confirm('取消此应用的登录自启？',arg))auto.remove(arg)
       return auto.list()
     case 'state':{const state=await request('state');if(!state.demo)center();return state}
-    case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
+    case 'syncTree':case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
       return request(action,arg)
     default:throw Error('不支持的操作')
   }

@@ -66,3 +66,11 @@
 .guide{display:inline;padding:0 2px;color:var(--mark);text-decoration:underline;font-size:inherit}
 .removal strong{text-decoration:underline;text-underline-offset:3px;font-weight:700;color:var(--text)}
 .removal .loss strong{color:#cf472c}
+
+.roots{padding:16px 22px;margin-top:18px}
+.roots .cardhead,.root-line,.source-strip{flex-wrap:wrap}
+.root-line{padding:10px 0;border-top:1px solid var(--line);gap:12px}
+.root-line .grow{min-width:150px}
+.root-add{float:right;gap:8px}
+.root-line .sub{margin-top:4px}
+@media(max-width:1100px){.bar{flex-wrap:wrap}.root-add{float:none;margin-bottom:12px}}
