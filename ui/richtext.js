@@ -152,8 +152,9 @@ function insertFormat(kind){
   if(!input||input.disabled)return
   const {start,end,text,offset,count}=markdownEdit(input.value,input.selectionStart,input.selectionEnd,kind)
   if(input.value.length+text.length-(end-start)>input.maxLength)return notify('消息不能超过 12000 字')
-  input.setRangeText(text,start,end)
-  input.focus()
-  input.setSelectionRange(start+offset,start+offset+count)
-  input.dispatchEvent(new Event('input',{bubbles:true}))
+  changeChatText(input,()=>{
+    input.setRangeText(text,start,end)
+    input.focus()
+    input.setSelectionRange(start+offset,start+offset+count)
+  })
 }

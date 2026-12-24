@@ -41,7 +41,7 @@ async function removalAction(a){
     removalPreview=null;modal.close()
     throw error
   }finally{removalBusy=false;buttons.forEach(b=>b.disabled=false)}
-  if(r.action==='chatDelete'){chatFiles.delete(r.id);draftsByThread.delete(r.id);draftWrites.delete(r.id);unsavedDrafts.delete(r.id);if(threadId===r.id)threadId=''}
+  if(r.action==='chatDelete'){chatEdits.delete(r.id);chatFiles.delete(r.id);draftsByThread.delete(r.id);draftWrites.delete(r.id);unsavedDrafts.delete(r.id);if(threadId===r.id)threadId=''}
   generated.clear()
   modal.close();removalPreview=null
   await render()
@@ -304,8 +304,10 @@ async function recordVoice(place){
         if(discard||!field.isConnected)return
         const n=field.maxLength-field.value.length
         if(n<text.length)notify('已达到输入长度上限')
-        field.value+=text.slice(0,Math.max(0,n))
-        field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()
+        const append=()=>{field.value+=text.slice(0,Math.max(0,n))}
+        if(place==='chat')changeChatText(field,append)
+        else{append();field.dispatchEvent(new Event('input',{bubbles:true}))}
+        field.focus()
         if(place==='task')paintOptions()
       }catch(e){if(!discard)fail(e)}
       finally{reset()}

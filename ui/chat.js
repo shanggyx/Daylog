@@ -50,20 +50,30 @@ function replyTiming(t){
   return `<button type="button" class="tiny timing" popovertarget="timing-${t.num}" title="${esc(text)}" aria-label="查看响应耗时" aria-describedby="timing-${t.num}">${icon('timer')}</button>
     <div id="timing-${t.num}" class="timing-detail" popover>${esc(text)}</div>`
 }
+function messageTime(stamp,label){
+  if(!Number.isSafeInteger(stamp)||stamp<=0)return ''
+  const d=new Date(stamp)
+  if(!Number.isFinite(d.getTime()))return ''
+  const date=[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
+  const clock=pad(d.getHours())+':'+pad(d.getMinutes())
+  const full=label+' · '+date+' '+clock+':'+pad(d.getSeconds())
+  return `<time datetime="${d.toISOString()}" title="${full}" aria-label="${full}">${date===homeDate()?'':date+' '}${clock}</time>`
+}
 function turnMarkup(t){
+  const versions=versionControls(t),sent=messageTime(t.sentAt,'发送')
   const model=t.provider?JSON.parse(t.provider)[2]:'拾光助手'
   const op=(a,g,l)=>actionIcon(a,g,l,t.num)
   return `<article class="exchange" data-turn="${t.num}">
-    <div class="ask">
+    <div class="ask${sent||versions?'':' undated'}">
       <div class="question"><div class="formatted"></div>${fileActions(t)}</div>
-      <div class="turn-actions">${op('copyQuestion','copy','复制问题')+op('editTurn','pencil','编辑并生成新版本')}${versionControls(t)}</div>
+      <div class="turn-actions"><div class="message-tools">${op('copyQuestion','copy','复制问题')+op('editTurn','pencil','编辑并生成新版本')}</div>${sent}${versions}</div>
     </div>
     <div class="response">
       <div class="assistant-label">${icon('sparkles')}<span class="clip">${esc(model)}${t.label?' · '+esc(t.label):''}</span>${t.excluded?'<small>已排除上下文</small>':''}</div>
       <div class="answer formatted"></div>
-      <div class="turn-actions">
+      <div class="turn-actions">${messageTime(t.created,'回复完成')}<div class="message-tools">
         ${op('copyReply','copy','复制回答')+op('retryTurn','refresh-cw','换模型或重新生成')+op('forkTurn','git-fork','从此处分支到新对话')+op('excludeTurn',t.excluded?'eye':'eye-off',t.excluded?'恢复上下文':'从上下文排除此轮')}
-      ${replyTiming(t)}${t.label==='工具箱'?btn('nav','打开工具箱','link','tools'):''}</div>
+      ${replyTiming(t)}${t.label==='工具箱'?btn('nav','打开工具箱','link','tools'):''}</div></div>
     </div></article>`
 }
 function threadRows(threads,current){
@@ -77,11 +87,20 @@ function chatEditor(current,waiting){
   return `<div id="commands" hidden></div>
     <div id="formatBar" hidden>${formatOptions.map(([k,g,l])=>actionIcon('format',g,l,k)).join('')}${grow}${btn('mdPreview','预览','tiny')}</div>
     <div id="editorPanes">
-      <textarea id="chatInput" maxlength="12000" rows="3" placeholder="输入消息，或输入 / 查看命令" ${waiting?'disabled':''}>${esc(draftsByThread.get(current)||'')}</textarea>
+      <textarea id="chatInput" maxlength="12000" rows="3" placeholder="输入消息，或输入 / 查看命令" ${waiting?'disabled':''}></textarea>
       <div id="mdPreview" class="formatted" hidden></div>
     </div>`
 }
+// On hybrid Windows devices touch can be available even when hover is supported.
+document.addEventListener('pointerdown',e=>{
+  const selected=['touch','pen'].includes(e.pointerType)?e.target.closest('.exchange .ask,.exchange .response'):null
+  document.querySelector('.exchange .touch-tools')?.classList.remove('touch-tools')
+  selected?.classList.add('touch-tools')
+})
 function mountChat(){
+  const input=$('#chatInput'),id=workspace.active?.id||''
+  input.value=draftsByThread.get(id)||''
+  installChatUndo(input,id)
   const turns=new Map(workspace.turns.map(t=>[String(t.num),t]))
   for(const row of document.querySelectorAll('.exchange')){
     const t=turns.get(row.dataset.turn)
@@ -136,8 +155,8 @@ async function runCommand(key){
   const entry=commandList.find(row=>row[0]===key)
   if(!entry||chatJob)return
   const input=$('#chatInput')
-  input.value=''
-  input.dispatchEvent(new Event('input',{bubbles:true}))
+  if(entry[3]==='suggest')input.select()
+  else changeChatText(input,()=>{input.value=''})
   await act(entry[3],entry[4])
 }
 function chatKeys(e){

@@ -18,10 +18,23 @@
 .model-kind{display:flex;align-items:center;gap:6px;white-space:nowrap;padding:0 11px;border-right:1px solid var(--line);font-size:12px;color:var(--muted)}
 .model-kind svg{width:15px;height:15px}
 .exchange{scroll-margin-top:12px}
-.exchange+.exchange{margin-top:16px}
-.turn-actions{flex-wrap:wrap;gap:2px;margin-top:3px}
-.ask .turn-actions{justify-content:flex-end;margin-right:-5px}
-.response .turn-actions{margin-left:-5px}
+.exchange+.exchange{margin-top:12px}
+.turn-actions{flex-wrap:wrap;gap:5px;margin-top:2px;min-height:28px}
+.turn-actions time{white-space:nowrap;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ask{width:fit-content;max-width:85%;margin-left:auto}
+.ask:not(.undated) .question{max-width:100%}
+.ask .turn-actions,.pending-time{justify-content:flex-end}
+.ask .turn-actions:has(.versions){margin-right:-5px}
+.message-tools{display:flex;flex-wrap:wrap;align-items:center;gap:2px;opacity:0;pointer-events:none;transition:opacity .1s}
+:is(.ask,.response):is(:hover,.touch-tools,:has(:focus-visible,:popover-open)) .message-tools,
+.exchange:last-of-type .response .message-tools{opacity:1;pointer-events:auto}
+@media(hover:none) and (pointer:coarse){.message-tools{opacity:1;pointer-events:auto}}
+@media(prefers-reduced-motion:reduce){.message-tools{transition:none}}
+/* Older turns only recorded completion. Keep their question actions beside the bubble. */
+.ask.undated{display:flex;max-width:100%;flex-direction:row-reverse;align-items:center;gap:6px}
+.ask.undated .turn-actions{flex:none}
+.ask.undated .question{margin:0;min-width:0;max-width:calc(100% - 66px)}
+.ask.undated+.response{margin-top:12px}
 .versions,.assistant-label small{font-size:12px;font-weight:400;color:var(--muted)}
 .conversation .turn-actions .tiny{width:28px;height:28px;padding:0;flex:none}
 .turn-actions .tiny svg{width:15px;height:15px}

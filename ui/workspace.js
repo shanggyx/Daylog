@@ -115,7 +115,7 @@ function chatView(){
     <section class="conversation card">
     <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
     <div class="messages">${(waiting&&chatJob.before?turns.filter(t=>t.num<chatJob.before):turns).map(turnMarkup).join('')}
-    ${waiting?'<div class="question">'+esc(chatJob.question)+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(chatJob.partial)+'</div></div>':''}
+    ${waiting?'<div class="question">'+esc(chatJob.question)+'</div><div class="turn-actions pending-time">'+messageTime(chatJob.sentAt,'发送')+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(chatJob.partial)+'</div></div>':''}
     ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可以问工作进展，也可以拖入文档、图片或视频。':'连接本地模型或云端 API，开始第一段对话。'}</p>
     <div class="flex">${ready?btn('suggest','今天做了什么？','outline','today')+btn('suggest','拆解任务','outline','plan')+btn('suggest','添加工具','outline','tool'):btn('modelSettings',icon('settings-2')+'配置模型','outline')}</div></div>`:''}
     </div>
@@ -161,17 +161,18 @@ async function sendChat(revision){
   if(chatJob||view!=='chat'||!$('#chatInput'))return
   if(!revision&&engine.mode==='rules')return modelSettings()
   const files=revision?[]:[...attached()]
-  const question=revision?.question||$('#chatInput').value.trim()||(files.length?'请分析所附资料，归纳要点。':'')
+  const draft=$('#chatInput').value
+  const question=revision?.question||draft.trim()||(files.length?'请分析所附资料，归纳要点。':'')
   if(!question)return notify('请输入一条消息')
-  const job=chatJob={id:threadId,before:revision?.before,files,ids:[],provider:revision?.profile||providerId(),target:chatTarget,question,partial:'',token:crypto.randomUUID()}
+  const job=chatJob={id:threadId,sentAt:Date.now(),before:revision?.before,files,ids:[],provider:revision?.profile||providerId(),target:chatTarget,question,partial:'',token:crypto.randomUUID()}
   if(!revision)draftsByThread.set(job.id,'')
   try{
     await render()
     if(job.cancelled)throw Error('已停止生成')
     const inputs=await prepareInputs(job)
     job.requesting=true
-    const id=await call('chatSend',{id:job.id,before:job.before,question,token:job.token,target:job.target,provider:job.provider,inputs,ids:job.ids})
-    if(!revision){chatFiles.delete(job.id);draftWrites.delete(job.id);unsavedDrafts.delete(job.id);draftsByThread.delete(job.id)}
+    const id=await call('chatSend',{id:job.id,sentAt:job.sentAt,before:job.before,question,token:job.token,target:job.target,provider:job.provider,inputs,ids:job.ids})
+    if(!revision){chatEdits.delete(job.id);chatFiles.delete(job.id);draftWrites.delete(job.id);unsavedDrafts.delete(job.id);draftsByThread.delete(job.id)}
     if(revision||job.target!=='off')chatTarget='auto'
     if(view==='chat'&&threadId===job.id){
       if(revision)remember()
@@ -179,7 +180,7 @@ async function sendChat(revision){
     }
   }catch(e){
     if(job.ids.length)await call('mediaAbort',job.ids).catch(fail)
-    if(!revision)saveChatDraft(job.id,question)
+    if(!revision)saveChatDraft(job.id,draft)
     else if(view==='chat'&&threadId===job.id){
       const original=workspace.turns.find(t=>t.num===job.before)
       if(original&&!modal.open)revisionDialog({...original,question},revision.edit,revision.profile)
@@ -275,8 +276,10 @@ async function workspaceAction(a,v){
       if(chatJob)return
       const field=$('#chatInput')
       const insert=v==='tool'?'添加一个先去重再排序的工具':v==='today'?'我今天做了什么？请梳理进展和待办。':v==='plan'?'请帮我把这项任务拆成可执行的步骤，列出依赖和风险。\n':'请解释这段代码，并指出可能的错误和改进建议。\n'
-      field.value=(field.value+insert).slice(0,12000)
-      field.dispatchEvent(new Event('input',{bubbles:true}))
+      changeChatText(field,()=>{
+        const room=field.maxLength-field.value.length+field.selectionEnd-field.selectionStart
+        field.setRangeText(insert.slice(0,room),field.selectionStart,field.selectionEnd,'end')
+      })
       field.focus();return
     }
     case 'sendChat':return sendChat()

@@ -98,3 +98,23 @@ test('excluded turns survive fork, service boundary never disappears, preview ag
   assert.equal(c.context({...query,id}).length,3)
   assert.equal(c.context({...query,id,fresh:true},true).included.length,0)
 })
+
+test('message timestamps survive encryption, forks and revisions, older turns have no invented send time',t=>{
+  const {chats:c,open}=setup(t)
+  const id=c.commit(turn),sentAt=Date.now()-7000
+  c.commit({...turn,id,sentAt})
+  const [old,last]=c.read(id)
+  assert.equal(old.sentAt,null)
+  assert.equal(last.sentAt,sentAt)
+  assert.ok(last.created>=sentAt)
+  const child=c.fork({id,num:last.num})
+  const revised=c.commit({...turn,id,before:last.num,sentAt:sentAt+3000})
+  c.remove(id)
+  const r=open()
+  assert.equal(r.read(child)[1].sentAt,sentAt)
+  assert.equal(r.read(child)[1].created,last.created)
+  assert.equal(r.read(revised)[1].sentAt,sentAt+3000)
+  assert.equal(r.read(revised)[0].sentAt,null)
+  r.remove(child);r.remove(revised)
+  assert.equal(r.db.prepare('SELECT COUNT(*) n FROM turn_sent').get().n,0)
+})
