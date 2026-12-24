@@ -79,7 +79,7 @@ function turnMarkup(t){
 function threadRows(threads,current){
   return threads.map(t=>`<div class="thread-row ${t.id===current?'selected':''}">
     <button data-do="selectThread" title="${esc(t.title)}" data-val="${t.id}">
-      ${icon(t.pinned?'pin':'message-square')}<span class="clip">${esc(t.title)}</span>${unsavedDrafts.has(t.id)?'<small>未保存</small>':t.hasDraft?'<small>草稿</small>':''}
+      ${icon(t.pinned?'pin':'message-square')}<span class="clip">${esc(t.title)}</span>${pendingChats(t.id).length?'<small>队列 '+pendingChats(t.id).length+'</small>':unsavedDrafts.has(t.id)?'<small>未保存</small>':t.hasDraft?'<small>草稿</small>':''}
     </button>${actionIcon('pinThread',t.pinned?'pin-off':'pin',t.pinned?'取消置顶':'置顶对话',t.id,'pin')}
   </div>`).join('')||'<div class="empty">暂无对话</div>'
 }
@@ -87,7 +87,7 @@ function chatEditor(current,waiting){
   return `<div id="commands" hidden></div>
     <div id="formatBar" hidden>${formatOptions.map(([k,g,l])=>actionIcon('format',g,l,k)).join('')}${grow}${btn('mdPreview','预览','tiny')}</div>
     <div id="editorPanes">
-      <textarea id="chatInput" maxlength="12000" rows="3" placeholder="输入消息，或输入 / 查看命令" ${waiting?'disabled':''}></textarea>
+      <textarea id="chatInput" data-thread="${esc(current)}" maxlength="12000" rows="3" placeholder="输入消息，或输入 / 查看命令" ${waiting?'disabled':''}></textarea>
       <div id="mdPreview" class="formatted" hidden></div>
     </div>`
 }
@@ -97,10 +97,25 @@ document.addEventListener('pointerdown',e=>{
   document.querySelector('.exchange .touch-tools')?.classList.remove('touch-tools')
   selected?.classList.add('touch-tools')
 })
-function mountChat(){
+// A reply can finish mid-keystroke. Preserve the live editor, IME composition and selection.
+function refreshConversation(){
+  const input=$('#chatInput')
+  if(!input||input.disabled||composerBusy()||input.dataset.thread!==threadId||$('#chatTarget').value!==chatTarget||
+     input.value!==(draftsByThread.get(threadId)||''))return false
+  const template=document.createElement('template')
+  template.innerHTML=chatView()
+  for(const selector of ['.chat-head','.threads','.conversation-bar','.messages','#chatQueue','.send-group']){
+    $(selector).replaceWith(template.content.querySelector(selector))
+  }
+  drawDraftLabel(threadId)
+  return true
+}
+function mountChat(preserve){
   const input=$('#chatInput'),id=workspace.active?.id||''
-  input.value=draftsByThread.get(id)||''
-  installChatUndo(input,id)
+  if(!preserve){
+    input.value=draftsByThread.get(id)||''
+    installChatUndo(input,id)
+  }
   const turns=new Map(workspace.turns.map(t=>[String(t.num),t]))
   for(const row of document.querySelectorAll('.exchange')){
     const t=turns.get(row.dataset.turn)
@@ -153,7 +168,8 @@ function showCommands(value){
 }
 async function runCommand(key){
   const entry=commandList.find(row=>row[0]===key)
-  if(!entry||chatJob)return
+  if(!entry||composerBusy())return
+  if(chatJob&&!['toggleMD','attach','suggest'].includes(entry[3]))return notify('请先等待当前回复完成')
   const input=$('#chatInput')
   if(entry[3]==='suggest')input.select()
   else changeChatText(input,()=>{input.value=''})
@@ -176,7 +192,7 @@ function chatKeys(e){
   if(mdOpen&&e.ctrlKey&&format){e.preventDefault();e.stopImmediatePropagation();return insertFormat(format)}
   if(e.key==='Enter'&&!e.shiftKey&&(!mdOpen||e.ctrlKey)){
     e.preventDefault()
-    if(!chatJob&&!e.repeat)sendChat().catch(fail)
+    if(!e.repeat)sendChat().catch(fail)
   }
 }
 document.addEventListener('keydown',chatKeys)
@@ -212,7 +228,8 @@ async function chatAction(a,v){
   if(a==='copyCode')return
   if(a==='retryDraft')return chatJob?notify('请先等待回复完成'):saveChatDraft(current,$('#chatInput').value)
   if(!['chatCommand','format','toggleMD','mdPreview','showContext','pinThread','forkTurn','chatVersion','excludeTurn','editTurn','retryTurn','sendRevision'].includes(a))return featureAction(a,v)
-  if(chatJob||voiceSession)return notify('请先完成当前输入或回复')
+  if(composerBusy()||(chatJob&&!['toggleMD','mdPreview','format','chatCommand'].includes(a))||voiceSession)return notify('请先完成当前输入或回复')
+  if(pendingChats().length&&['editTurn','retryTurn','sendRevision'].includes(a))return notify('请先处理排队消息')
   switch(a){
     case 'chatCommand':return runCommand(v)
     case 'format':return insertFormat(v)

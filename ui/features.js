@@ -41,7 +41,8 @@ function referenceMenu(){
 }
 function chatControls(){
   return '<div class="flex compose-actions"><input type="file" multiple hidden id="chatPicker">'+btn('toggleMD','MD','tiny md-toggle')+actionIcon('attach','paperclip','添加附件或粘贴图片')+referenceMenu()+btn('voice',icon('mic')+'语音','tiny','chat')+btn('jobFromChat',icon('workflow')+(profilesCache.some(p=>p.mode==='cloud'&&modelKey(p)===intentKey())?'委派 · 云端分流':'自动委派'),'tiny')+
-  (chatJob?btn('stopChat',icon('square')+'停止','outline'):btn(engine.mode!=='rules'?'sendChat':'modelSettings',engine.mode!=='rules'?'发送'+icon('arrow-up'):'配置模型','primary'))+'</div>'
+  '<div class="send-group">'+(chatJob?actionIcon('stopChat','square','停止生成并暂停队列'):'')+
+  (composerBusy()?'':btn(engine.mode!=='rules'?'sendChat':'modelSettings',engine.mode!=='rules'?sendLabel():'配置模型','primary'))+'</div>'+'</div>'
 }
 function fileActions(t){
   return (t.files||[]).map(f=>btn('saveAttachment',icon('download')+'<span class="clip">'+esc(f.name)+'</span>','file-pill',f.id)).join('')
@@ -74,8 +75,8 @@ async function featureAction(a,v){
   switch(a){
     case 'useProfile':return changeProfile(v)
     case 'removeProfile':return changeProfile(v,true)
-    case 'attach':if(!chatJob)$('#chatPicker').click();return
-    case 'detach':if(!chatJob){attached().splice(Number(v),1);showChatFiles()}return
+    case 'attach':if(!composerBusy())$('#chatPicker').click();return
+    case 'detach':if(!composerBusy()){attached().splice(Number(v),1);showChatFiles()}return
     case 'setAlpha':await call('threshold',Number($('#alpha').value));await render();notify('已更新容量提醒');return
     case 'openDisk':settingsTab='disk';return view==='settings'?render():go('settings')
     case 'chooseDir':{

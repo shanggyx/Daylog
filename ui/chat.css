@@ -62,7 +62,27 @@
 .formatted input[type=checkbox]{width:auto;accent-color:var(--orange)}
 .composer{position:relative}
 .composer .compose-actions{gap:5px;flex-wrap:wrap;padding-top:6px}
-.composer .compose-actions>button:last-child{margin-inline-start:auto;min-width:76px}
+.send-group{display:flex;align-items:center;gap:7px;margin-left:auto}
+.send-group .primary{min-width:76px}
+.send-group [data-do=stopChat]{border:1px solid var(--line);border-radius:50%;color:var(--ink);width:32px;height:32px}
+.send-group [data-do=stopChat] svg{fill:currentColor;width:12px;height:12px}
+#chatQueue:empty{display:none}
+#chatQueue{margin:6px 18px -12px;padding:8px 11px 14px;background:var(--soft);border:1px solid var(--line);border-bottom:none;border-radius:14px 14px 0 0}
+#chatQueue:not(:empty)+.composer{margin-top:0;background:var(--surface)}
+.queue-head,.queue-row,.queue-head span,.queue-files{display:flex;align-items:center;gap:6px}
+.queue-head{justify-content:space-between;color:var(--muted);font-size:12px;padding:0 6px}
+.queue-list{max-height:min(15vh,126px);overflow:auto;overscroll-behavior:contain}
+.queue-row{min-height:34px;font-size:13px;padding:2px 1px 2px 5px;gap:3px}
+.queue-row+.queue-row{border-top:1px solid var(--line)}
+.queue-index{width:20px;color:var(--muted);font-size:12px}
+.queue-row b{font-weight:500;color:var(--mark)}
+.queue-files{gap:2px;color:var(--muted);font-size:12px}
+#chatQueue svg{width:14px;height:14px}
+#chatQueue button{padding:5px 6px;gap:4px;font-size:12px}
+#chatQueue button:hover{background:var(--surface);color:var(--mark)}
+#chatQueue .queue-now{color:var(--mark);font-weight:500}
+#queueText{width:100%;margin-top:6px;resize:vertical}
+@media(max-width:1060px){#chatQueue{margin-inline:10px}.composer .compose-actions{gap:2px}.compose-actions [data-do=jobFromChat]{font-size:0;gap:0}}
 .composer .compose-actions .tiny{padding:5px 6px}
 .composer .md-toggle{font-weight:650;letter-spacing:.3px}
 .conversation #chatInput{padding:6px;font-size:14px;line-height:1.6;min-width:0;max-height:19vh}

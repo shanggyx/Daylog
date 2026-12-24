@@ -2,7 +2,7 @@
 const chatFiles=new Map()
 const attached=(id=threadId)=>chatFiles.get(id)||[]
 function attach(files){
-  if(chatJob||modal.open||view!=='chat')return
+  if(composerBusy()||modal.open||view!=='chat')return
   const list=attached()
   for(const file of files){
     if(list.length===6){notify('每条消息最多 6 个附件');break}

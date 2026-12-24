@@ -453,6 +453,12 @@ app.whenReady().then(async()=>{
   })
   win=new BrowserWindow({width:1240,height:840,minWidth:965,minHeight:710,frame:false,show:false,backgroundColor:'#fafaf9',icon:path.join(__dirname,'ui/icon.png'),webPreferences:{offscreen:smoke,preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
   win.setMenu(null)
+  win.webContents.on('will-prevent-unload',event=>{
+    if(smoke||relaunching||dialog.showMessageBoxSync(win,{
+      type:'question',buttons:['继续使用','退出拾光'],defaultId:0,cancelId:0,
+      message:'仍有消息正在生成或等待发送',detail:'退出将停止本次回复并丢弃未完成的队列。已保存的草稿和对话会保留。'
+    })===1)event.preventDefault()
+  })
   const draftWrites=new Set()
   let normalClose=false,closingDraft=false
   win.on('close',e=>{

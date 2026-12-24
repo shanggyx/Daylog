@@ -68,6 +68,7 @@ function loginPage(){
   $('[name=name]').focus()
 }
 async function switchAccount(action,values){
+  if(chatJob||chatQueues.size)return notify('请先处理 AI 对话中的排队消息')
   if(switching)return
   switching=true
   const form=$('#credentials')
