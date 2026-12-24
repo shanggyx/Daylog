@@ -246,9 +246,9 @@ async function act(a,v){
       if(v==='plugins')pluginTab='sources'
       return go(v)
     case 'pluginTab':if(pluginTab===v)return;remember();pluginTab=v;break
-    case 'syncTop':case 'syncTree':case 'syncOne':{
-      const result=await call(a==='syncTop'?'syncTree':a,{id:v,recursive:a!=='syncTop'})
-      generated.clear();notify(result.error||'已读取 '+result.count+' 条记录');break
+    case 'rescan':case 'syncTop':case 'syncTree':case 'syncOne':{
+      const result=await call(a==='rescan'?'syncOne':a==='syncTop'?'syncTree':a,{id:v,force:a==='rescan',recursive:a!=='syncTop'})
+      generated.clear();notify(result.error||(result.incremental?'增量同步完成 · '+result.changed+' 个新增或修改文件':'已读取 '+result.count+' 条记录'));break
     }
     case 'loadSource':case 'sourceHistory':
       if(a==='loadSource'){await call('loadSaved',{id:v});generated.clear()}
@@ -352,10 +352,10 @@ document.addEventListener('click',e=>{
   if((switching||restoring||saving||moving)&&!['min','max','close','cancelUpdate','cancelFinger'].includes(b.dataset.do))return
   if(['back','forward'].includes(b.dataset.do)){navigate(b.dataset.do).catch(fail);return}
   const previous=b.innerHTML
-  if(['sync','syncOne','syncTree','syncTop'].includes(b.dataset.do))b.textContent='同步中…'
+  if(['sync','rescan','syncOne','syncTree','syncTop'].includes(b.dataset.do))b.textContent='同步中…'
   if(b.dataset.do==='checkUpdate')b.textContent='正在检查…'
   b.disabled=true
-  act(b.dataset.do,b.dataset.val).catch(fail).finally(()=>{b.disabled=false;if(['sync','syncOne','syncTree','syncTop','checkUpdate'].includes(b.dataset.do))b.innerHTML=previous})
+  act(b.dataset.do,b.dataset.val).catch(fail).finally(()=>{b.disabled=false;if(['sync','rescan','syncOne','syncTree','syncTop','checkUpdate'].includes(b.dataset.do))b.innerHTML=previous})
 })
 document.addEventListener('change',e=>{
   if(e.target.id==='date'&&e.target.value){stopModels();remember();date=e.target.value}
