@@ -37,7 +37,7 @@
 .recording,.composer .recording{background:#cf4226;color:white}
 .compose-actions{flex-wrap:wrap}
 .compose-actions .tiny{gap:4px}
-@media(max-width:1160px){.routes button{padding:7px;font-size:12px}.task-form{padding:17px}.compose-actions .sub{display:none}.composer .compose-actions{gap:3px}.composer .tiny{padding-inline:4px}.compose-actions select{max-width:100px}}
+@media(max-width:1160px){.routes button{padding:7px;font-size:12px}.task-form{padding:17px}.composer .compose-actions{gap:3px}.composer .tiny{padding-inline:4px}.compose-actions select{max-width:100px}}
 @media(max-height:825px){aside button{padding-block:8px}.brand{height:68px;min-height:52px}aside small{padding-block:12px 4px}}
 @media(max-height:750px){aside button{padding-block:6px}.local{padding-top:9px}}
 /* Data boundaries */

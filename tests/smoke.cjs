@@ -341,9 +341,16 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await typeChat(sampleDraft)
     await until('$("#mdPreview math") && $("#mdPreview strong") && $("#mdPreview table") && !draftWrites.size')
     assert.equal(await js('!!$("#mdPreview img,#mdPreview a[href],#mdPreview [data-do]")'),false)
+    const verifyComposer=async()=>{
+      assert.equal(await js('$(".model-picker .model-kind")?.textContent'),"本地模型")
+      assert.equal(await js('$(".compose-actions").textContent.includes("本地模型")'),false)
+      assert.ok(await js('Math.abs($(".compose-actions").getBoundingClientRect().right-$("[data-do=sendChat]").getBoundingClientRect().right)<2'))
+    }
+    await verifyComposer()
     await capture('chat-md')
     win.setSize(965,710)
     await capture('chat-compact')
+    await verifyComposer()
     assert.ok(await js('$(".compose-actions").getBoundingClientRect().bottom<=innerHeight && $(".conversation").scrollWidth<=$(".conversation").clientWidth+1'))
     win.setSize(1240,840)
     await click('toggleMD')
@@ -368,7 +375,31 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     assert.equal(messages.at(-1).model,'test-local')
     assert.equal(await js('engine.model'),'vision-test')
     assert.ok(JSON.stringify(messages.at(-1)).includes('新问题第二版')&&!JSON.stringify(messages.at(-1)).includes('对比这些附件'))
+    await verifyComposer()
+    await js('$("#toast").textContent=""')
     await capture('chat-version')
+    assert.ok(await js('Math.abs($(".versions").getBoundingClientRect().right-$(".exchange:last-child .question").getBoundingClientRect().right)<=6'))
+    assert.ok(await js('Math.abs($("[data-do=copyReply]").getBoundingClientRect().left-$(".answer").getBoundingClientRect().left)<=6'))
+    assert.ok(await js('!$(".timing-detail").getClientRects().length && !replyTiming({})'))
+    await js('$(".exchange:last-child .timing").focus()')
+    wc.debugger.attach()
+    try{
+      await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true})
+      const pressChatKey=async(key,code,windowsVirtualKeyCode)=>{
+        const event={key,code,windowsVirtualKeyCode}
+        await wc.debugger.sendCommand('Input.dispatchKeyEvent',{...event,type:'rawKeyDown'})
+        if(key==='Enter')await wc.debugger.sendCommand('Input.dispatchKeyEvent',{...event,type:'char',text:'\r'})
+        await wc.debugger.sendCommand('Input.dispatchKeyEvent',{...event,type:'keyUp'})
+      }
+      for(const key of [' ','Enter']){
+        await pressChatKey(key,key===' '?'Space':'Enter',key===' '?32:13)
+        await until('$(".timing-detail:popover-open")?.textContent.includes("总计")')
+        if(key===' ')await capture('chat-timing')
+        assert.ok(await js('Math.abs($(".timing-detail:popover-open").getBoundingClientRect().left-$(".exchange:last-child .timing").getBoundingClientRect().right)<12'))
+        await pressChatKey('Escape','Escape',27)
+        await until('!$(".timing-detail:popover-open")')
+      }
+    }finally{wc.debugger.detach()}
     await click('chatVersion',originalChat)
     await until('workspace.turns.length===4 && $("#chatInput").value.length')
     assert.equal(await js('$("#chatInput").value'),sampleDraft)

@@ -42,22 +42,28 @@ function versionControls(t){
   const arrow=(step,title)=>actionIcon('chatVersion',step<0?'chevron-left':'chevron-right',title,options[(index+step+options.length)%options.length].id)
   return '<div class="versions">'+arrow(-1,'上一版本')+(index+1)+' / '+options.length+arrow(1,'下一版本')+'</div>'
 }
+function replyTiming(t){
+  if(t.elapsed==null)return ''
+  const duration=ms=>ms<1000?ms+' ms':(ms/1000).toFixed(1)+' s'
+  const first=t.first==null?'':'首段 '+duration(t.first)+' · '
+  const text=first+'总计 '+duration(t.elapsed)
+  return `<button type="button" class="tiny timing" popovertarget="timing-${t.num}" title="${esc(text)}" aria-label="查看响应耗时" aria-describedby="timing-${t.num}">${icon('timer')}</button>
+    <div id="timing-${t.num}" class="timing-detail" popover>${esc(text)}</div>`
+}
 function turnMarkup(t){
   const model=t.provider?JSON.parse(t.provider)[2]:'拾光助手'
-  const duration=ms=>ms<1000?ms+' ms':(ms/1000).toFixed(1)+' s'
-  const perf=t.elapsed==null?'':(t.first==null?'':'首段 '+duration(t.first)+' · ')+'总计 '+duration(t.elapsed)
   const op=(a,g,l)=>actionIcon(a,g,l,t.num)
   return `<article class="exchange" data-turn="${t.num}">
     <div class="ask">
       <div class="question"><div class="formatted"></div>${fileActions(t)}</div>
-      <div class="turn-actions">${versionControls(t)}<div class="hover-tools">${op('copyQuestion','copy','复制问题')+op('editTurn','pencil','编辑并生成新版本')}</div></div>
+      <div class="turn-actions">${op('copyQuestion','copy','复制问题')+op('editTurn','pencil','编辑并生成新版本')}${versionControls(t)}</div>
     </div>
     <div class="response">
       <div class="assistant-label">${icon('sparkles')}<span class="clip">${esc(model)}${t.label?' · '+esc(t.label):''}</span>${t.excluded?'<small>已排除上下文</small>':''}</div>
       <div class="answer formatted"></div>
-      <div class="turn-actions"><div class="hover-tools">
+      <div class="turn-actions">
         ${op('copyReply','copy','复制回答')+op('retryTurn','refresh-cw','换模型或重新生成')+op('forkTurn','git-fork','从此处分支到新对话')+op('excludeTurn',t.excluded?'eye':'eye-off',t.excluded?'恢复上下文':'从上下文排除此轮')}
-      </div>${t.label==='工具箱'?btn('nav','打开工具箱','link','tools'):''}<small>${esc(perf)}</small></div>
+      ${replyTiming(t)}${t.label==='工具箱'?btn('nav','打开工具箱','link','tools'):''}</div>
     </div></article>`
 }
 function threadRows(threads,current){

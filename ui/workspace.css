@@ -119,4 +119,4 @@ main.chat-mode{overflow:hidden}
 .transfer input{flex:1;min-width:0;font-size:13px}
 .transfer label{display:block;margin-bottom:10px}
 #destination{overflow-wrap:anywhere;user-select:text}
-@media(max-width:1060px){.chat-layout{gap:10px;grid-template-columns:165px minmax(0,1fr)}.composer{margin:10px}.compose-actions .sub{display:none}.chat-empty .flex{gap:4px}.chat-empty button{padding:6px}.chooser select{max-width:200px}}
+@media(max-width:1060px){.chat-layout{gap:10px;grid-template-columns:165px minmax(0,1fr)}.composer{margin:10px}.chat-empty .flex{gap:4px}.chat-empty button{padding:6px}.chooser select{max-width:200px}}

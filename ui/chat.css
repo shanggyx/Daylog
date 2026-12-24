@@ -1,4 +1,4 @@
-.thread-row,.turn-actions,.hover-tools,.versions,#formatBar,.context-row{display:flex;align-items:center}
+.thread-row,.turn-actions,.versions,#formatBar,.context-row{display:flex;align-items:center}
 .thread-row{border-radius:9px;min-width:0;gap:1px;flex:none}
 .thread-row:hover,.thread-row:focus-within{background:var(--soft)}
 .thread-row.selected,.conversation .chosen,#commands .chosen{color:var(--mark);background:var(--tint)}
@@ -12,16 +12,25 @@
 .conversation,.composer,.messages,.composer .flex{min-width:0}
 .conversation-bar h3{margin-right:6px;min-width:0}
 .conversation-bar .tiny{white-space:nowrap;gap:5px}
-.exchange{padding-bottom:12px;scroll-margin-top:16px}
-.ask .turn-actions{justify-content:flex-end}
-.turn-actions{flex-wrap:wrap;gap:8px;min-height:32px;margin-top:3px}
-.turn-actions small,.versions,.assistant-label small{font-size:12px;font-weight:400;color:var(--muted)}
-.hover-tools{opacity:.78;transition:opacity .12s}
-.ask:hover .hover-tools,.response:hover .hover-tools,.hover-tools:focus-within{opacity:1}
-.conversation .turn-actions .tiny{padding:6px}
-.turn-actions .tiny:hover,.conversation-bar .tiny:hover,.thread-row .pin:hover{color:var(--mark);background:var(--soft)}
-.conversation .response{margin:6px 0 12px}
-.versions{gap:3px;font-variant-numeric:tabular-nums}
+.model-picker{display:flex;align-items:center;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:9px}
+.model-picker:focus-within{border-color:var(--orange)}
+.chooser .model-picker select{border:0;box-shadow:none;background:transparent;text-overflow:ellipsis}
+.model-kind{display:flex;align-items:center;gap:6px;white-space:nowrap;padding:0 11px;border-right:1px solid var(--line);font-size:12px;color:var(--muted)}
+.model-kind svg{width:15px;height:15px}
+.exchange{scroll-margin-top:12px}
+.exchange+.exchange{margin-top:16px}
+.turn-actions{flex-wrap:wrap;gap:2px;margin-top:3px}
+.ask .turn-actions{justify-content:flex-end;margin-right:-5px}
+.response .turn-actions{margin-left:-5px}
+.versions,.assistant-label small{font-size:12px;font-weight:400;color:var(--muted)}
+.conversation .turn-actions .tiny{width:28px;height:28px;padding:0;flex:none}
+.turn-actions .tiny svg{width:15px;height:15px}
+.turn-actions .tiny:is(:hover,:focus-visible),.conversation-bar .tiny:hover,.thread-row .pin:hover{color:var(--mark);background:var(--soft)}
+.turn-actions .link{margin:0 0 0 5px;padding:2px 6px}
+.conversation .response{margin:2px 0 0}
+.versions{gap:2px;font-variant-numeric:tabular-nums}
+.versions:before{content:"";width:1px;height:13px;margin-inline:5px;background:var(--line)}
+.timing-detail{position-area:right;position-try-fallbacks:top,bottom;inset:auto;margin:0 6px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);box-shadow:0 3px 14px #0002;font-size:12px;font-variant-numeric:tabular-nums}
 .formatted{font:inherit;line-height:1.7;white-space:normal;overflow-wrap:anywhere;min-width:0}
 .formatted.plain{white-space:pre-wrap}
 .formatted :is(p,ul,ol,blockquote,h1,h2,h3,h4,h5,h6,table){margin:.65em 0}
@@ -39,7 +48,8 @@
 .formatted .mathInline{font-size:1.1em}
 .formatted input[type=checkbox]{width:auto;accent-color:var(--orange)}
 .composer{position:relative}
-.composer .compose-actions{gap:4px;flex-wrap:wrap}
+.composer .compose-actions{gap:5px;flex-wrap:wrap;padding-top:6px}
+.composer .compose-actions>button:last-child{margin-inline-start:auto;min-width:76px}
 .composer .compose-actions .tiny{padding:5px 6px}
 .composer .md-toggle{font-weight:650;letter-spacing:.3px}
 .conversation #chatInput{padding:6px;font-size:14px;line-height:1.6;min-width:0;max-height:19vh}
@@ -63,4 +73,4 @@
 .context-row small{color:var(--muted);flex:none}
 .context-info,.revision{grid-template-columns:minmax(0,1fr)}
 .revision textarea,.revision select{width:100%;display:block;margin-top:6px}
-@media(max-width:1100px){.composer .compose-actions .tiny{font-size:12px;padding-inline:4px}.compose-actions .sub,.composer .attachment-help:not(:has(#draftStatus:enabled)){display:none}.conversation .messages{padding:14px}.threads{padding:10px}.conversation-bar{padding:8px 12px}}
+@media(max-width:1100px){.composer .compose-actions .tiny{font-size:12px;padding-inline:4px}.composer .attachment-help:not(:has(#draftStatus:enabled)){display:none}.conversation .messages{padding:14px}.threads{padding:10px}.conversation-bar{padding:8px 12px}}
