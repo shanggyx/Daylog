@@ -106,7 +106,10 @@ function center(){
   })
   return hub=new TaskHub(accounts.file(),safeStorage,{desktop,key:accounts.master})
 }
-function detach(){alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
+const originals=new (require('./lib/original.cjs').Originals)(
+  id=>request('originalRecord',id),()=>smoke?[]:[accounts.root,app.getPath('userData')],
+  g=>!!accounts.user&&accounts.generation===g&&!accounts.changing&&!accounts.expired())
+function detach(){originals.clear();alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
 app.on('before-quit',()=>{require('./lib/workbench.cjs').stopPython();detach()})
 let viewer
 async function stopWorkspace(){
@@ -236,6 +239,16 @@ async function moveFolder(arg){
 }
 async function handle(action,arg,generation) {
   switch(action) {
+    case 'originalOpen':return originals.open(arg,generation)
+    case 'originalRead':return originals.read(arg)
+    case 'originalClose':originals.close(arg);return
+    case 'originalTarget':{
+      const file=await originals.target(arg)
+      if(smoke)return
+      if(!arg.launch)return shell.showItemInFolder(file)
+      if(await shell.openPath(file))throw Error('系统无法打开此文件，请检查默认应用')
+      return
+    }
     case 'min':win.minimize();return
     case 'max':win.isMaximized()?win.unmaximize():win.maximize();return
     case 'close':win.close();return
@@ -333,6 +346,7 @@ async function handle(action,arg,generation) {
       const entry=removal
       removal=null
       if(!entry||entry.key!==arg||entry.generation!==accounts.generation||entry.expires<Date.now())throw Error('确认已过期，请重新操作')
+      if(entry.action==='clear')originals.clear()
       const result=await request('applyRemoval',entry)
       if(entry.action==='chatDelete')alerts.close(entry.id)
       return result
@@ -459,6 +473,7 @@ async function handle(action,arg,generation) {
       return {key:connection.key,file:paths.join('\n'),name:arg==='git'?'Git 仓库':'文件夹',roots:true}
     }
     case 'enable':{
+      if(!arg.enabled)originals.clear()
       const {id,enabled}=arg, {sources,plugins,labels}=await request('state')
       const plugin=plugins.find(p=>p.id===id)
       let file=sources[id]?.path
@@ -506,7 +521,8 @@ async function handle(action,arg,generation) {
       if(await confirm('取消此应用的登录自启？',arg))auto.remove(arg)
       return auto.list()
     case 'state':{const state=await request('state');if(!state.demo)center();return state}
-    case 'syncTree':case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
+    case 'syncTree':originals.clear();return request(action,arg)
+    case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
       return request(action,arg)
     default:throw Error('不支持的操作')
   }
@@ -534,7 +550,7 @@ app.whenReady().then(async()=>{
   if(process.platform==='win32'&&installed&&!smoke)branding.repairDevelopmentShortcut(shell,programs)
   app.setAppUserModelId(appId)
   auto=startup(smoke?path.join(app.getPath('userData'),'Startup'):startupDir,shell,installed&&!smoke?process.execPath:undefined)
-  protocol.handle('daylog-media',req=>serveMedia(req,accounts,request))
+  protocol.handle('daylog-media',req=>req.url.startsWith('daylog-media://original/')?originals.serve(req):serveMedia(req,accounts,request))
   session.defaultSession.setPermissionCheckHandler((wc,perm,origin,detail)=>wc===win?.webContents&&perm==='media'&&detail.mediaType==='audio'&&Date.now()<allowAudioUntil)
   session.defaultSession.setPermissionRequestHandler((wc,perm,cb,detail)=>{
     const permitted=wc===win?.webContents&&perm==='media'&&detail.mediaTypes?.length===1&&detail.mediaTypes[0]==='audio'&&Date.now()<allowAudioUntil
@@ -581,6 +597,8 @@ app.whenReady().then(async()=>{
       try{accounts.saveForReopen()}catch{console.warn('下次启动需要手动登录')}
     }
   })
+  win.webContents.on('did-start-loading',()=>originals.clear())
+  win.webContents.on('render-process-gone',()=>originals.clear())
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',(e,url)=>{if(url!==win.webContents.getURL())e.preventDefault()})
   const sendSize=()=>win.webContents.send('daylog-size',win.isMaximized())

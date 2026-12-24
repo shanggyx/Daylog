@@ -90,6 +90,7 @@ async function saveWithFiles(){
   return go('home',false)
 }
 function detailDialog(r){
+  if(!state.demo&&rootType(r.source)==='folder')return originalDialog(r)
   const canLink=['chrome','edge'].includes(r.source)&&/^https?:\/\//.test(r.detail)
   const media=(r.attachments||[]).map(file=>'<div class="saved-file">'+preview({...file,type:file.mime},'daylog-media://local/'+sessionInfo.generation+'/'+file.id)+btn('saveAttachment',icon('download')+'另存为','outline',file.id)+'</div>').join('')
   dialog(r.title,`<p class="muted">${esc(r.name)} · ${new Date(r.ts).toLocaleString('zh-CN')}</p>

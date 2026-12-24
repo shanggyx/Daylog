@@ -32,9 +32,9 @@ document.addEventListener('pointerdown',e=>{
     if(el.isConnected&&!document.body.classList.contains('locked'))adjustPanel(el,panelSizes[el.dataset.panel],true)
   }
 })
-document.addEventListener('dblclick',e=>{if(e.target.matches('.splitter'))adjustPanel(e.target,null,true)})
+document.addEventListener('dblclick',e=>{if(e.target.matches?.('.splitter'))adjustPanel(e.target,null,true)})
 document.addEventListener('keydown',e=>{
-  if(!e.target.matches('.splitter')||!['ArrowLeft','ArrowRight','Home'].includes(e.key))return
+  if(!e.target.matches?.('.splitter')||!['ArrowLeft','ArrowRight','Home'].includes(e.key))return
   e.preventDefault()
   adjustPanel(e.target,e.key==='Home'?null:e.target.previousElementSibling.offsetWidth+(e.key==='ArrowRight'?12:-12),true)
 })

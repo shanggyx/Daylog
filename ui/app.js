@@ -28,6 +28,7 @@ function notify(message){
 function fail(e){notify(e.message||String(e))}
 function draw(){passwordControls();lucide.createIcons()}
 function dialog(title,content,actions=''){
+  stopOriginal()
   modal.innerHTML=`<div class="cardhead"><h2>${esc(title)}</h2>${grow}${btn('dismiss',icon('x'))}</div>${content}<div class="message"></div><div class="actions">${actions}</div>`
   if(!modal.open)modal.showModal()
   draw()
