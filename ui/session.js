@@ -76,6 +76,7 @@ async function switchAccount(action,values){
   if(button){button.disabled=true;button.textContent=action==='fingerprintLogin'?'请将手指放在指纹识别器上…':'正在验证并检查加密工作区…'}
   try{
     await call(action,values)
+    lastBadge=-1
     // Destroy all renderer state, including pending queries, modal contents and navigation stacks.
     if(modal.open)modal.close()
     document.body.className='starting'
@@ -122,6 +123,7 @@ async function start(){
     modal.querySelector('.finger-prompt:not([hidden]) [data-do=cancelFinger]')?.click()
   })
   window.daylog.onLock(()=>{
+    lastBadge=-1
     switching=true
     if(modal.open)modal.close()
     document.body.replaceChildren()
