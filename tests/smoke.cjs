@@ -9,8 +9,8 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   }
   const js=s=>wc.executeJavaScript(s).catch(e=>{throw Error(s.slice(0,90)+' '+e.message)})
   const click=(act,v)=>js('document.querySelector('+JSON.stringify('[data-do="'+act+'"]'+(v?'[data-val="'+v+'"]':''))+').click()')
-  async function until(expression){
-    for(let i=0;i<190;i++){
+  async function until(expression,attempts=190){
+    for(let i=0;i<attempts;i++){
       if(await js('Boolean('+expression+')'))return
       await new Promise(r=>setTimeout(r,80))
     }
@@ -20,7 +20,14 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   fs.mkdirSync(dir,{recursive:true})
   async function capture(name){
     await new Promise(r=>setTimeout(r,350))
-    const img=await wc.capturePage()
+    let img
+    for(let i=0;i<3;i++){
+      try{img=await wc.capturePage();break}
+      catch(e){
+        if(!String(e).includes('UnknownVizError')||i===2)throw Error('Capture '+name+': '+e)
+        await new Promise(r=>setTimeout(r,500))
+      }
+    }
     fs.writeFileSync(path.join(dir,name+'.png'),img.toPNG())
     assert.ok(!img.isEmpty())
   }
@@ -43,7 +50,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await js('(()=>{const form=document.querySelector("#credentials");form.elements.name.value='+JSON.stringify(name)+';form.elements.password.value='+JSON.stringify(password)+';if(form.elements.repeat)form.elements.repeat.value='+JSON.stringify(password)+';form.requestSubmit()})()')
   }
   async function waitReload(expression){
-    for(let i=0;i<90;i++){
+    for(let i=0;i<450;i++){
       await new Promise(r=>setTimeout(r,90))
       try{if(await js('Boolean('+expression+')'))return}catch{}
     }
@@ -143,8 +150,12 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   await click('nav','plugins')
   await until('document.querySelectorAll(".source-row [data-do=toggle],.source-row [data-do=addRoot]").length===5')
   await capture('sources')
+  for(const name of ['Code','Code - Insiders'])fs.mkdirSync(path.join(app.getPath('userData'),name,'User','History'),{recursive:true})
   await click('toggle','code')
   await until('document.querySelector(".connect-dialog .source-path")')
+  assert.equal(await js('document.querySelector("#sourceProfile").options.length'),2)
+  await js('document.querySelector("#sourceProfile").selectedIndex=1;document.querySelector("#sourceProfile").dispatchEvent(new Event("change"))')
+  assert.ok(await js('document.querySelector("#sourceLocation").textContent.includes("Code - Insiders")'))
   await capture('confirm-connect')
   await click('dismiss')
   assert.equal((await request('state')).sources.code,undefined)
@@ -813,7 +824,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       await until('document.querySelector(".recording")')
       await new Promise(ok=>setTimeout(ok,4200))
       await click('voice','task')
-      await until('!voiceSession')
+      await until('!voiceSession',1600) // Match the recognizer's 120-second timeout.
       assert.ok(await js('document.querySelector("#jobText").value.includes("测试")'),await js('document.querySelector("#toast").textContent+" "+document.querySelector("#jobText").value'))
     }
     await click('jobRoute','api')

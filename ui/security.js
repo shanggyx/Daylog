@@ -125,10 +125,13 @@ document.addEventListener('submit',async e=>{
 function confirmConnection(r,id){
   const web=['edge','chrome'].includes(id)
   dialog('连接数据源',`<div class="connect-head flex">${badge(id)}<div><h3>${esc(r.name)}</h3><p class="sub">${web?'只读链接 · 会话内查看':'手动同步 · 加密保存'}</p></div></div>
-    <div class="source-path"><small>来源路径</small><div style="white-space:pre-wrap;max-height:22vh;overflow:auto">${esc(r.file)}</div></div>
+    ${r.options?.length>1?'<label>选择配置<select id="sourceProfile">'+r.options.map((p,i)=>'<option value="'+i+'">'+esc(p.split(/[\\/]/).at(web?-2:-3))+'</option>').join('')+'</select></label>':''}
+    <div class="source-path"><small>来源路径</small><div id="sourceLocation" style="white-space:pre-wrap;max-height:22vh;overflow:auto">${esc(r.file)}</div></div>
     ${r.roots?(id==='folder'?'<label><input type="checkbox" id="recursiveRoots" checked> 包含子目录</label><p class="sub">仅记录文件名、相对路径与修改时间。跳过隐藏项、链接、常见依赖和构建目录。按修改时间统计全部可读取的文件。</p>':'')+'<label><input type="checkbox" id="syncRoots"> 连接后立即同步一次</label>':''}
     <p class="data-hint">${icon('shield-check')}<span>默认手动同步。${web?'手动读取的网址可能包含路径与参数，退出账户后释放本次浏览记录。':'可随时暂停、排除总结或清除导入记录。'}原应用文件不受影响。</span></p>`,
-    btn('dismiss','取消','outline')+btn('authorizeSource','确认连接','primary',r.key))
+    (r.options?btn('chooseSource','手动选择','link',id):'')+btn('dismiss','取消','outline')+btn('authorizeSource','确认连接','primary',r.key))
+  const select=$('#sourceProfile')
+  if(select)select.onchange=()=>{$('#sourceLocation').textContent=r.options[select.selectedIndex]}
   modal.classList.add('connect-dialog')
   modal.querySelector('[data-do=dismiss].outline').focus()
 }

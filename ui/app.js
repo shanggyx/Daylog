@@ -222,8 +222,13 @@ async function act(a,v){
       if(result)confirmConnection(result,v)
       return
     }
+    case 'chooseSource':{
+      const result=await call('enable',{id:v,enabled:true,custom:true})
+      if(result?.confirm)confirmConnection(result,v)
+      return
+    }
     case 'authorizeSource':{
-      const result=await call('connectSource',$('#syncRoots')?{key:v,sync:$('#syncRoots').checked,recursive:!!$('#recursiveRoots')?.checked}:v)
+      const result=await call('connectSource',$('#syncRoots')?{key:v,sync:$('#syncRoots').checked,recursive:!!$('#recursiveRoots')?.checked}:$('#sourceProfile')?{key:v,index:Number($('#sourceProfile').value)}:v)
       generated.clear();modal.close()
       const failed=Array.isArray(result)?result.filter(s=>s.error).length:0
       notify(Array.isArray(result)?'同步成功 '+(result.length-failed)+' 个来源'+(failed?'，失败 '+failed+' 个，请在管理来源中查看':''):'已连接，按需点击同步')

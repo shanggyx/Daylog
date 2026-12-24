@@ -12,6 +12,7 @@ const {serveMedia}=require('./lib/media.cjs')
 const {ModelService}=require('./lib/model.cjs')
 protocol.registerSchemesAsPrivileged([{scheme:'daylog-media',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}])
 
+const pathsFor=require('./lib/windows-paths.cjs')
 const smoke=process.argv.includes('--smoke')
 const handoff=require('./lib/handoff.cjs')
 const patches=require('./lib/patch.cjs')
@@ -86,7 +87,7 @@ const {safeLink}=require('./lib/t3.cjs')
 const {Desktop,drives}=require('./lib/desktop.cjs')
 function center(){
   if(hub)return hub
-  const directories=Object.fromEntries(['desktop','downloads','documents','pictures','videos'].map(k=>[k,app.getPath(k)]))
+  const directories=pathsFor.personalFolders(app)
   const desktop=new Desktop({
     directories,
     connected:()=>smoke?[]:request('desktopRoots'),
@@ -462,15 +463,24 @@ async function handle(action,arg,generation) {
       const plugin=plugins.find(p=>p.id===id)
       let file=sources[id]?.path
       if(enabled&&!file&&plugin?.kind!=='tool'){
-        if(id==='code')file=path.join(app.getPath('appData'),'Code','User','History')
-        else if(['chrome','edge'].includes(id)){
-          const vendor=id==='edge'?'Microsoft/Edge':'Google/Chrome'
-          file=path.join(process.env.LOCALAPPDATA,vendor,'User Data','Default','History')
+        let options
+        const owner=accounts.generation
+        if(['code','chrome','edge'].includes(id)){
+          const isolated=smoke?app.getPath('userData'):null
+          options=arg.custom?[]:pathsFor.sourceOptions(id,isolated||app.getPath('appData'),isolated||process.env.LOCALAPPDATA)
+          if(!options.length){
+            const chosen=await pick(id==='code'?'选择 VS Code 的 History 文件夹':'选择浏览器配置目录下的 History 文件',id==='code','*')
+            if(!chosen)return
+            if(path.basename(chosen).toLowerCase()!=='history')throw Error('请选择名为 History 的来源')
+            options=[pathsFor.selectedSource(id,[chosen],0)]
+          }
+          file=options[0]
         }else if(['folder','git'].includes(id))file=await pick('选择本地目录',true)
         else if(plugin?.kind==='source') file=await pick('选择数据文件')
         if(!file)return
-        connection={id,file,key:require('node:crypto').randomUUID(),generation:accounts.generation,expires:Date.now()+120000}
-        return {confirm:true,key:connection.key,file,name:labels[id]||plugin.name}
+        if(owner!==accounts.generation)throw Error('请在当前账户重新选择来源')
+        connection={id,file,options,key:require('node:crypto').randomUUID(),generation:accounts.generation,expires:Date.now()+120000}
+        return {confirm:true,key:connection.key,file,options,name:labels[id]||plugin.name}
       }
       return request('enable',{id,enabled:!!enabled,path:file})
     }
@@ -482,7 +492,8 @@ async function handle(action,arg,generation) {
         if(arg.sync)return Promise.all(keys.map(id=>request('syncOne',{id})))
         return
       }
-      return request('enable',{id:c.id,path:c.file,enabled:true})
+      const file=c.options?pathsFor.selectedSource(c.id,c.options,c.options.length===1?0:arg?.index):c.file
+      return request('enable',{id:c.id,path:file,enabled:true})
     }
     case 'loadSaved':return request(action,arg)
     case 'autoList':return auto.list()
@@ -502,13 +513,7 @@ async function handle(action,arg,generation) {
 }
 app.whenReady().then(async()=>{
   const home=app.getPath('userData')
-  let root
-  try{root=smoke?rootFor(home):await initialize(home)}
-  catch(e){
-    if(smoke||process.argv.includes('--migrate-storage')||fs.existsSync(path.join(home,'daylog-storage.json')))throw e
-    dialog.showErrorBox('首次迁移未完成','将继续使用原数据目录。请检查 F 盘或在设置里选择其他位置。\n'+e.message)
-    root=home
-  }
+  const root=smoke?rootFor(home):await initialize(home)
   if(!smoke&&process.argv.includes('--migrate-storage')){app.exit(root===home?2:0);return}
   let fingerRequest
   let scanFingerprint=smoke?async()=>false:signal=>require('./lib/fingerprint.cjs').verifyFingerprint(win,signal)
@@ -525,10 +530,10 @@ app.whenReady().then(async()=>{
   await accounts.restoreOnOpen(!process.argv.includes('--daylog-after-update'))
   ticket=null
   const branding=require('./lib/branding.cjs'),appId=branding.launchId(installed,smoke)
-  const programs=path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs')
+  const {programs,startup:startupDir}=pathsFor.shellFolders(app.getPath('appData'))
   if(process.platform==='win32'&&installed&&!smoke)branding.repairDevelopmentShortcut(shell,programs)
   app.setAppUserModelId(appId)
-  auto=startup(smoke?path.join(app.getPath('userData'),'Startup'):path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs/Startup'),shell,installed&&!smoke?process.execPath:undefined)
+  auto=startup(smoke?path.join(app.getPath('userData'),'Startup'):startupDir,shell,installed&&!smoke?process.execPath:undefined)
   protocol.handle('daylog-media',req=>serveMedia(req,accounts,request))
   session.defaultSession.setPermissionCheckHandler((wc,perm,origin,detail)=>wc===win?.webContents&&perm==='media'&&detail.mediaType==='audio'&&Date.now()<allowAudioUntil)
   session.defaultSession.setPermissionRequestHandler((wc,perm,cb,detail)=>{
@@ -544,7 +549,7 @@ app.whenReady().then(async()=>{
       ...(app.isPackaged?{relaunchCommand:'"'+process.execPath+'"',relaunchDisplayName:'拾光 Daylog'}:{})})
     win.setIcon(appIcon)
     if(installed&&!smoke)win.once('show',()=>setImmediate(()=>{
-      branding.brandShortcuts(shell,[programs,app.getPath('desktop')],process.execPath)
+      branding.brandShortcuts(shell,[programs,pathsFor.personalFolders(app).desktop].filter(Boolean),process.execPath)
     }))
   }
   win.setMenu(null)
