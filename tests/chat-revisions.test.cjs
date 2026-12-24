@@ -118,3 +118,20 @@ test('message timestamps survive encryption, forks and revisions, older turns ha
   r.remove(child);r.remove(revised)
   assert.equal(r.db.prepare('SELECT COUNT(*) n FROM turn_sent').get().n,0)
 })
+
+test('unread markers survive encrypted reopen and stale reads cannot dismiss later turns',t=>{
+  const {open,chats}=setup(t)
+  const id=chats.commit(turn)
+  const first=chats.unread()[0]
+  assert.equal(first.id,id)
+  chats.commit({...turn,id})
+  assert.equal(chats.seen(first),false)
+  const c=open()
+  assert.equal(c.unread().length,1)
+  assert.equal(c.unread()[0].num,c.read(id).at(-1).num)
+  assert.ok(c.seen(c.unread()[0]))
+  assert.equal(c.unread().length,0)
+  c.commit({...turn,id})
+  c.remove(id)
+  assert.equal(open().unread().length,0)
+})

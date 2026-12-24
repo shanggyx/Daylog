@@ -24,7 +24,7 @@ header{height:61px;flex:none;display:flex;align-items:center;-webkit-app-region:
 header button{ -webkit-app-region:no-drag }
 .search{border:1px solid #eeedea;background:#f8f8f7;width:262px;height:34px;color:#8a8a86;justify-content:flex-start;font-size:13px}
 .search svg{width:16px}
-kbd{margin-left:auto;font:11px "Segoe UI";letter-spacing:.3px;border:1px solid #e5e4e1;border-radius:4px;padding:1px 5px;color:#999;background:#ffffffa6}
+kbd{white-space:nowrap;margin-left:auto;font:11px "Segoe UI";letter-spacing:.3px;border:1px solid #e5e4e1;border-radius:4px;padding:1px 5px;color:#999;background:#ffffffa6}
 
 
 #mode button{font-size:12px;padding:4px 10px;background:#fff6e7;color:#a05f26}#mode svg{width:14px}
@@ -184,3 +184,17 @@ dialog .actions{flex-wrap:wrap}
 .update-choice{display:flex;align-items:flex-start;gap:12px;margin:17px 0;cursor:pointer;font-weight:600}
 .update-choice input{width:16px;height:16px;flex:none;margin:4px 0 0;accent-color:var(--orange)}
 .update-choice small{display:block;color:var(--muted);font-weight:400;font-size:13px}
+
+aside .new{gap:6px;padding-inline:9px}
+.alert-switch{width:40px;height:23px;padding:3px;border-radius:14px;justify-content:flex-start;background:var(--muted)}
+.alert-switch[aria-checked=true]{background:var(--orange);justify-content:flex-end}
+.alert-switch span{background:white;border-radius:50%;width:17px;height:17px;box-shadow:0 1px 3px #0002}
+.chat-signals{margin-left:auto;display:inline-flex;align-items:center;gap:5px;flex:none}
+.chat-signals:empty{display:none}
+.chat-signals .chat-timed{display:flex}
+.chat-signals .chat-timed svg{width:14px;height:14px}
+.chat-working,.chat-unread{display:block;border-radius:50%;flex:none}
+.chat-unread{width:8px;height:8px;background:#2679df}
+.chat-working{width:13px;height:13px;border:2px solid #9299a34a;border-top-color:currentColor;animation:daylog-working .85s linear infinite}
+@keyframes daylog-working{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.chat-working{animation:none}}

@@ -41,7 +41,8 @@ function referenceMenu(){
 }
 function chatControls(){
   return '<div class="flex compose-actions"><input type="file" multiple hidden id="chatPicker">'+btn('toggleMD','MD','tiny md-toggle')+actionIcon('attach','paperclip','添加附件或粘贴图片')+referenceMenu()+btn('voice',icon('mic')+'语音','tiny','chat')+btn('jobFromChat',icon('workflow')+(profilesCache.some(p=>p.mode==='cloud'&&modelKey(p)===intentKey())?'委派 · 云端分流':'自动委派'),'tiny')+
-  '<div class="send-group">'+(chatJob?actionIcon('stopChat','square','停止生成并暂停队列'):'')+
+  '<div class="send-group">'+(chatJob&&chatJob.id!==threadId?btn('selectThread',icon('loader-circle')+'返回生成中的对话','tiny',chatJob.id):chatJob?actionIcon('stopChat','square','停止生成并暂停队列'):'')+
+  (!composerBusy()&&engine.mode!=='rules'?actionIcon('queueSchedule','clock-3','定时发送'):'')+
   (composerBusy()?'':btn(engine.mode!=='rules'?'sendChat':'modelSettings',engine.mode!=='rules'?sendLabel():'配置模型','primary'))+'</div>'+'</div>'
 }
 function fileActions(t){

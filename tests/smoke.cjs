@@ -1,6 +1,12 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   const wc=win.webContents
+  const notices=[]
+  const sendEvent=wc.send.bind(wc)
+  wc.send=(channel,...args)=>{
+    if(channel==='daylog-test-notice'){notices.push(args[0]);return}
+    return sendEvent(channel,...args)
+  }
   const js=s=>wc.executeJavaScript(s).catch(e=>{throw Error(s.slice(0,90)+' '+e.message)})
   const click=(act,v)=>js('document.querySelector('+JSON.stringify('[data-do="'+act+'"]'+(v?'[data-val="'+v+'"]':''))+').click()')
   async function until(expression){
@@ -573,6 +579,71 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await click('detach','0')
     await until('!attached().length && !draftWrites.size')
     const queuedThread=await js('threadId')
+    assert.ok(await js('state.desktopAlerts && $(".new kbd").textContent==="Ctrl + N" && $(".search kbd").textContent==="Ctrl + K"'))
+    // Offscreen Electron has no desktop focus. Simulate the user looking at the page.
+    await js('Object.defineProperty(document,"hasFocus",{configurable:true,value:()=>true});Object.defineProperty(document,"hidden",{configurable:true,value:false});seeChat()')
+    await until('!state.unread.some(t=>t.id===threadId)')
+    await typeChat('到时间提醒我检查进度')
+    await click('queueSchedule')
+    await click('queueSetTime')
+    await until('$(".thread-row.selected .chat-timed") && $("#nav .chat-timed")')
+    const timedKey=await js('pendingChats()[0].key')
+    await typeChat(second)
+    await click('sendChat')
+    await until('$("#streamText")?.textContent.includes("数据迁移") && $(".thread-row.selected .chat-working")')
+    await click('selectThread',originalChat)
+    await until('threadId==='+JSON.stringify(originalChat)+' && $(".thread-row:not(.selected) .chat-working")')
+    notices.length=0
+    finishQueueReply()
+    await until('!chatJob && $(".thread-row:not(.selected) .chat-unread") && !$(".chat-working")')
+    assert.deepEqual(notices,[{id:queuedThread,kind:'reply'}])
+    await js('$("#toast").textContent=""')
+    await capture('chat-alerts')
+    if(process.env.DAYLOG_NOTICE_TEST==='1'){
+      const {Notification}=require('electron')
+      assert.ok(Notification.isSupported())
+      const notice=new Notification({title:'拾光 · 后台通知测试',body:'这是一条测试通知，无需操作。',silent:true})
+      try{
+        await new Promise((resolve,reject)=>{
+          const timer=setTimeout(()=>reject(Error('Windows notification timeout')),10000)
+          notice.once('show',()=>{clearTimeout(timer);console.log('Windows notification show OK');resolve()})
+          notice.once('failed',(_,reason)=>{clearTimeout(timer);reject(Error(reason))})
+          notice.show()
+        })
+      }finally{notice.close()}
+    }
+    await js('checkScheduled(pendingChats('+JSON.stringify(queuedThread)+')[0].when)')
+    await until('!$(".chat-timed")')
+    await js('call("chatList").then(()=>true)')
+    assert.ok(notices.some(n=>n.kind==='due'))
+    wc.send('daylog-open-chat',{id:queuedThread,generation:accounts.generation})
+    await until('$(".queue-row b")?.textContent.includes("定时已到") && !$(".thread-row.selected .chat-unread") && !chatJob')
+    await click('queueRemove',timedKey)
+    await click('nav','settings')
+    await until('$(".settings-tabs")')
+    await click('tab','general')
+    await until('$("[data-do=toggleAlerts]")?.getAttribute("aria-checked")==="true"')
+    await click('toggleAlerts')
+    await until('$("[data-do=toggleAlerts]")?.getAttribute("aria-checked")==="false"')
+    await click('nav','chat')
+    await until('$("#chatInput") && !state.desktopAlerts')
+    await typeChat(second)
+    await click('queueSchedule')
+    await click('queueSetTime')
+    await js('pendingChats()[0].when=Date.now()+100;armNextChat()')
+    await until('$("#streamText")?.textContent.includes("数据迁移")')
+    await click('nav','settings')
+    await until('$("[data-do=toggleAlerts]") && $("#nav .chat-working")')
+    notices.length=0
+    finishQueueReply()
+    await until('!chatJob && $("#nav .chat-unread")')
+    assert.deepEqual(notices,[])
+    await capture('settings-alerts')
+    await click('toggleAlerts')
+    await until('state.desktopAlerts')
+    await click('nav','chat')
+    await until('$("#chatInput") && !$(".thread-row.selected .chat-unread")')
+    await js('delete document.hasFocus;delete document.hidden')
     await click('selectThread',originalChat)
     await until('workspace.turns.length===4')
     await request('chatDelete',{id:queuedThread})

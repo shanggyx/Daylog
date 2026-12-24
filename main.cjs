@@ -29,6 +29,8 @@ if(smoke){
 if(!app.hasSingleInstanceLock()&&!app.requestSingleInstanceLock())app.quit()
 else {
 let win,auto,worker,accounts,num=0,transferring=false
+const alerts=require('./lib/alerts.cjs').chatAlerts(require('electron'),()=>win,
+  generation=>!!accounts?.user&&!accounts.expired()&&!accounts.changing&&accounts.generation===generation,smoke)
 const updater=require('./lib/update.cjs')
 const installed=app.isPackaged&&fs.existsSync(path.join(path.dirname(process.execPath),'Daylog.ico'))
 let installing=false,relaunching=false,updateOffer=null,checking,updateAbort,checkedAt=0,checkFailed=false
@@ -102,7 +104,7 @@ function center(){
   })
   return hub=new TaskHub(accounts.file(),safeStorage,{desktop,key:accounts.master})
 }
-function detach(){hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
+function detach(){alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
 app.on('before-quit',detach)
 async function stopWorkspace(){
   folders={}
@@ -225,7 +227,7 @@ async function moveFolder(arg){
     return dest
   }finally{transferring=false}
 }
-async function handle(action,arg) {
+async function handle(action,arg,generation) {
   switch(action) {
     case 'min':win.minimize();return
     case 'max':win.isMaximized()?win.unmaximize():win.maximize();return
@@ -324,7 +326,9 @@ async function handle(action,arg) {
       const entry=removal
       removal=null
       if(!entry||entry.key!==arg||entry.generation!==accounts.generation||entry.expires<Date.now())throw Error('确认已过期，请重新操作')
-      return request('applyRemoval',entry)
+      const result=await request('applyRemoval',entry)
+      if(entry.action==='chatDelete')alerts.close(entry.id)
+      return result
     }
     case 'voiceReady':require('./lib/asr.cjs').voiceModel();allowAudioUntil=Date.now()+15000;return true
     case 'transcribe':return require('./lib/asr.cjs').transcribe(arg)
@@ -351,6 +355,23 @@ async function handle(action,arg) {
       if(!link)throw Error('暂无 T3 会话地址')
       await shell.openExternal(link);return
     }
+    case 'chatBadge':return alerts.badge(arg,generation)
+    case 'chatTimer':return alerts.arm(arg,generation)
+    case 'dueSeen':return alerts.close(arg,'due')
+    case 'chatNotice':{
+      const signals=await request('chatSignals')
+      if(signals.desktopAlerts&&(arg.kind==='due'||signals.unread.some(r=>r.id===arg.id)))alerts.show(arg,generation)
+      return signals
+    }
+    case 'chatSeen':{
+      const removed=await request(action,arg)
+      if(removed)alerts.close(arg.id,'reply')
+      return removed
+    }
+    case 'desktopAlerts':
+      await request(action,arg)
+      if(!arg)alerts.dismiss()
+      return
     case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
     case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
     case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'localModels':case 'modelTest':case 'cancelModel':
@@ -500,9 +521,10 @@ app.whenReady().then(async()=>{
       if(installing)throw Error('正在安装更新')
       if(action==='size')return {data:win.isMaximized()}
       if(['min','max','close'].includes(action))return {data:await handle(action,arg)}
-      const operation=accounts.dispatch(action,arg,generation,handle,stopWorkspace)
+      const operation=accounts.dispatch(action,arg,generation,(a,v)=>handle(a,v,generation),stopWorkspace)
       if(action==='chatDraft')draftWrites.add(operation)
       const data=await operation.finally(()=>draftWrites.delete(operation))
+      if(generation!==undefined&&generation!==accounts.generation)alerts.clear()
       if(action==='session'&&resumedPage){
         if(data.name&&!data.locked)data.position=resumedPage
         resumedPage=null

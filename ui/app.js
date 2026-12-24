@@ -34,8 +34,8 @@ function dialog(title,content,actions=''){
 }
 function sidebar(){
   $('#nav').innerHTML=`<div class="brand"><img src="icon.png" alt=""><b>拾光</b><span>Daylog</span></div>
-    ${btn('note',icon('plus')+'新建随手记<kbd>Ctrl N</kbd>','new')}
-    ${navList.map(([id,i,label],n)=>(n===3?'<small>管理</small>':'')+btn('nav',icon(i)+label,(id===view||id==='history'&&view==='home')?'active':'',id)).join('')}
+    ${btn('note',icon('plus')+'新建随手记<kbd>Ctrl + N</kbd>','new')}
+    ${navList.map(([id,i,label],n)=>(n===3?'<small>管理</small>':'')+btn('nav',icon(i)+label+(id==='chat'?chatSignals():''),(id===view||id==='history'&&view==='home')?'active':'',id)).join('')}
     ${grow}
     ${btn('nav',icon('settings-2')+'设置',view==='settings'?'active':'','settings')}
     ${btn('nav',icon('history')+'更新日志<kbd>v'+releases[0].version+'</kbd>',view==='releases'?'active':'','releases')}
@@ -171,7 +171,8 @@ async function render(focus=false,scroll,keepComposer=false){
   if(!preserve)main.innerHTML='<div class="wrap">'+({home,center:centerView,chat:chatView,settings:settingsView,releases:releaseView,history:historyView,tools:toolkit,plugins:pluginView})[view]()+'</div>'
   if(document.body.classList.contains('preview-only'))for(const row of main.querySelectorAll('.line'))row.disabled=true
   draw()
-  if(view==='chat')mountChat(preserve)
+  updateChatBadge()
+  if(view==='chat'){mountChat(preserve);seeChat()}
   centerMount()
   refreshWarning().catch(fail)
   if(scroll!==undefined)main.scrollTop=scroll

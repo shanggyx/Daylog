@@ -79,7 +79,7 @@ function turnMarkup(t){
 function threadRows(threads,current){
   return threads.map(t=>`<div class="thread-row ${t.id===current?'selected':''}">
     <button data-do="selectThread" title="${esc(t.title)}" data-val="${t.id}">
-      ${icon(t.pinned?'pin':'message-square')}<span class="clip">${esc(t.title)}</span>${pendingChats(t.id).length?'<small>队列 '+pendingChats(t.id).length+'</small>':unsavedDrafts.has(t.id)?'<small>未保存</small>':t.hasDraft?'<small>草稿</small>':''}
+      ${icon(t.pinned?'pin':'message-square')}<span class="clip">${esc(t.title)}</span>${pendingChats(t.id).some(item=>!item.when)?'<small>队列 '+pendingChats(t.id).filter(item=>!item.when).length+'</small>':unsavedDrafts.has(t.id)?'<small>未保存</small>':t.hasDraft?'<small>草稿</small>':''}${chatSignals(t.id)}
     </button>${actionIcon('pinThread',t.pinned?'pin-off':'pin',t.pinned?'取消置顶':'置顶对话',t.id,'pin')}
   </div>`).join('')||'<div class="empty">暂无对话</div>'
 }

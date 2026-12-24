@@ -48,6 +48,7 @@ function settingsView(){
   return head+`<section class="card settings-card">${cardTitle('外观')}
     <div class="themes">${[['light','浅色','sun'],['dark','深色','moon'],['system','跟随系统','monitor']].map(([id,t,i])=>btn('theme',`<span class="mock ${id}"><i></i><b></b><em></em></span><span class="flex">${icon(i)}${t}${grow}${theme.mode===id?icon('check-circle-2'):''}</span>`,'theme '+(theme.mode===id?'picked':''),id)).join('')}</div>
     ${item('主题色','应用于按钮、导航与选中项。','<div class="flex swatches">'+Object.entries(accents).map(([id,[name,c]])=>`<button title="${name}色" aria-label="${name}色" data-do="accent" data-val="${id}" style="background:${c}" class="${theme.accent===id?'picked':''}">${theme.accent===id?icon('check'):''}</button>`).join('')+'</div>')}
+    ${item('Windows 回复通知','离开对话后提醒你查看新回复或到期消息。弹窗不显示消息正文。',`<button role="switch" aria-checked="${state.desktopAlerts}" aria-label="Windows 回复通知" data-do="toggleAlerts" class="alert-switch"><span></span></button>`)}
     </section><section class="card settings-card">${cardTitle('语言模型',btn('modelSettings',icon('settings-2')+'模型设置','outline'))}
     <div class="model-focus flex">${badge('','cpu','#4574ac')}<div><small>当前使用 · ${engineNames[engine.mode]}</small><h3>${esc(engine.model||'本机规则')}</h3><p class="sub">${engine.mode==='rules'?'仅在本机整理历史摘要，AI 对话需选择模型':'用于 AI 对话与历史总结'}</p></div></div>
     ${profilesCache.length?'<h3 class="models-label">已保存的模型 · '+profilesCache.length+'</h3>'+profilesPanel():''}</section>`
@@ -229,13 +230,13 @@ async function workspaceAction(a,v){
       await go('chat')
       $('#chatInput').select()
       return
+    case 'toggleAlerts':await call('desktopAlerts',!state.desktopAlerts);break
     case 'modelGuide':return call(a,v)
     case 'tab':settingsTab=v;break
     case 'editProfile':return profileEditor()
     case 'moveData':return changeLocation()
     case 'theme':case 'accent':await call('theme',{...state.theme,[a==='theme'?'mode':'accent']:v});break
     case 'newChat':case 'selectThread':
-      if(chatJob)return notify('请先停止当前回复')
       if(a==='newChat'&&!threadId){$('#chatInput')?.focus();return}
       remember();threadId=v||'';chatSearch='';chatTarget='auto';break
     case 'suggest':{
