@@ -524,7 +524,10 @@ app.whenReady().then(async()=>{
   }
   await accounts.restoreOnOpen(!process.argv.includes('--daylog-after-update'))
   ticket=null
-  app.setAppUserModelId('local.daylog.manager')
+  const branding=require('./lib/branding.cjs'),appId=branding.launchId(installed,smoke)
+  const programs=path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs')
+  if(process.platform==='win32'&&installed&&!smoke)branding.repairDevelopmentShortcut(shell,programs)
+  app.setAppUserModelId(appId)
   auto=startup(smoke?path.join(app.getPath('userData'),'Startup'):path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs/Startup'),shell,installed&&!smoke?process.execPath:undefined)
   protocol.handle('daylog-media',req=>serveMedia(req,accounts,request))
   session.defaultSession.setPermissionCheckHandler((wc,perm,origin,detail)=>wc===win?.webContents&&perm==='media'&&detail.mediaType==='audio'&&Date.now()<allowAudioUntil)
@@ -537,12 +540,11 @@ app.whenReady().then(async()=>{
   if(process.platform==='win32'){
     // Also set the shell identity for frameless windows and patch relaunches.
     const iconPath=installed?path.join(path.dirname(process.execPath),'Daylog.ico'):appIcon
-    win.setAppDetails({appId:'local.daylog.manager',appIconPath:iconPath,appIconIndex:0,
+    win.setAppDetails({appId,appIconPath:iconPath,appIconIndex:0,
       ...(app.isPackaged?{relaunchCommand:'"'+process.execPath+'"',relaunchDisplayName:'拾光 Daylog'}:{})})
     win.setIcon(appIcon)
     if(installed&&!smoke)win.once('show',()=>setImmediate(()=>{
-      const programs=path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs')
-      require('./lib/branding.cjs').brandShortcuts(shell,[programs,app.getPath('desktop')],process.execPath)
+      branding.brandShortcuts(shell,[programs,app.getPath('desktop')],process.execPath)
     }))
   }
   win.setMenu(null)

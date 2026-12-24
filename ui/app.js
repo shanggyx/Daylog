@@ -323,7 +323,7 @@ async function act(a,v){
       const result=await call(a)
       if(!result.length){notify('请先启用数据源');pluginTab='sources';return go('plugins')}
       const errors=result.filter(s=>s.error)
-      notify(errors.length?errors.length+' 个来源同步失败，请在数据源与插件查看':'同步完成');break
+      generated.clear();notify(errors.length?errors.length+' 个来源同步失败，请在数据源与插件查看':'同步完成');break
     }
     case 'tool':
       if(v==='transfer')return moveDialog()
@@ -355,7 +355,7 @@ document.addEventListener('click',e=>{
   if(['sync','syncOne','syncTree','syncTop'].includes(b.dataset.do))b.textContent='同步中…'
   if(b.dataset.do==='checkUpdate')b.textContent='正在检查…'
   b.disabled=true
-  act(b.dataset.do,b.dataset.val).catch(fail).finally(()=>{b.disabled=false;if(['sync','syncOne','checkUpdate'].includes(b.dataset.do))b.innerHTML=previous})
+  act(b.dataset.do,b.dataset.val).catch(fail).finally(()=>{b.disabled=false;if(['sync','syncOne','syncTree','syncTop','checkUpdate'].includes(b.dataset.do))b.innerHTML=previous})
 })
 document.addEventListener('change',e=>{
   if(e.target.id==='date'&&e.target.value){stopModels();remember();date=e.target.value}

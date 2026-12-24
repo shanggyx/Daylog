@@ -74,3 +74,18 @@
 .root-add{float:right;gap:8px}
 .root-line .sub{margin-top:4px}
 @media(max-width:1100px){.bar{flex-wrap:wrap}.root-add{float:none;margin-bottom:12px}}
+
+.source-location{display:flex;align-items:center;gap:4px;max-width:100%;width:fit-content}
+.source-location .clip{min-width:0}
+.source-row .path-copy{padding:3px;width:23px;height:23px;flex:none;color:var(--muted);border-radius:5px}
+.source-row .path-copy:hover,.source-row .path-copy:focus-visible{background:var(--tint);color:var(--mark)}
+@media(hover:hover) and (pointer:fine){
+  .source-name:not(:hover):not(:focus-within) .path-copy{opacity:0}
+}
+.folder-sync{display:inline-flex;flex:none;align-items:stretch}
+.folder-sync .outline:first-child{border-radius:8px 0 0 8px}
+.folder-sync .outline:last-child{margin-left:-1px;border-radius:0 8px 8px 0}
+.folder-sync button.outline{font-size:12px;padding:6px 9px}
+.folder-sync [data-do=syncOne]{background:var(--tint);color:var(--mark)}
+.root-line .sub{white-space:normal}
+.source-row>.flex:first-child:has(.folder-sync)>.grow{display:none}

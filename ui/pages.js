@@ -7,7 +7,15 @@ function addRoots(){
 }
 function rootStatus(id,s){
   if(rootType(id)!=='folder')return '当前分支'
-  return (s.recursive?'含子目录':'仅顶层')+(s.found>10000?' · 共 '+s.found+' 个文件，本次取最近 1 万个':'')+(s.skipped?' · '+s.skipped+' 项不可访问':'')
+  const scope=s.recursive?'含子目录':'仅顶层'
+  const scan=s.found!=null?' · '+s.found+' 个文件':''
+  return scope+scan+(s.skipped?' · '+s.skipped+' 项不可访问':'')+(!s.fullScan&&s.found>s.count?' · 请重新同步补全历史':'')
+}
+function syncRoot(id,s){
+  if(rootType(id)!=='folder')return btn('syncOne',icon('refresh-cw')+'同步','outline',id)
+  const tree=s.recursive===true
+  return '<div class="folder-sync">'+btn(tree?'syncOne':'syncTree',icon('refresh-cw')+'同步（含子目录）','outline',id)+
+    btn(tree?'syncTop':'syncOne','仅同步顶层','outline',id)+'</div>'
 }
 function rootOverview(groups){
   const ids=rootKeys()
@@ -18,7 +26,7 @@ function rootOverview(groups){
     return '<div class="flex root-line">'+badge(rootType(id))+'<div class="grow clip" title="'+esc(s.path)+'"><b>'+esc(state.labels[id])+'</b><div class="sub">'+status+' · '+rootStatus(id,s)+'</div></div>'+
       (s.enabled&&s.summarize===false?btn('includeSource','参与总结','link',id):'')+
       (state.pendingCounts[id]?btn('loadOverview','加载副本','link',id):s.last?btn('sourceHistory','全部时间','link',id):'')+
-      (!s.enabled?btn('toggle','恢复同步','outline',id):rootType(id)==='folder'&&!s.recursive?btn('syncTree','含子目录同步','outline',id):btn('syncOne','同步','outline',id))+'</div>'
+      (!s.enabled?btn('toggle','恢复同步','outline',id):syncRoot(id,s))+'</div>'
   }).join('')+'</section>'
 }
 function workBar(title,history=false){
@@ -37,13 +45,14 @@ function pluginView(){
   function sourceRow(p){
     const {id,name}=p,s=state.sources[id]||{},on=enabled(p),summary=on&&s.summarize!==false,n=sourceCounts[id]||0
     const detail=(['chrome','edge'].includes(id)?'只读链接 · ':'')+(s.path||builtins[id]||'从 JSON 数组文件读取活动')
-    const head='<div class="flex source-name">'+badge(rootType(id))+'<div class="grow"><h3>'+esc(name)+(p.kind?' <small>扩展</small>':'')+'</h3><div class="sub clip" title="'+esc(detail)+'">'+esc(detail)+'</div></div></div>'
+    const root=['folder','git'].includes(rootType(id))
+    const copy=root&&s.path?actionIcon('extraRootPath','copy','复制目录路径',id,'path-copy'):''
+    const head='<div class="flex source-name">'+badge(rootType(id))+'<div class="grow"><h3>'+esc(name)+(p.kind?' <small>扩展</small>':'')+'</h3><div class="sub source-location"><span class="clip" title="'+esc(detail)+'">'+esc(detail)+'</span>'+copy+'</div></div></div>'
     const status=on?'<span class="source-live">'+(s.error?(n?'同步失败，保留已加载记录':'同步失败'):s.last?'上次同步 '+dateText(s.last)+' '+time(s.last):'已连接')+'</span>':s.path?'<span class="sub">同步已暂停</span>':''
     const records=n?btn('sourceHistory','查看已加载的 '+n+' 条'+icon('chevron-right'),'link',id):'<span class="sub">本次未加载</span>'
-    const root=['folder','git'].includes(rootType(id))
     const toggle=btn(root&&!s.path?'addRoot':'toggle',on?'暂停同步':s.path?'恢复同步':icon('plus')+'连接',on||s.path?'outline':'connect',id)
-    return '<article class="source-row"><div class="flex">'+head+(root&&s.path?actionIcon('extraRootPath','copy','复制目录路径',id):'')+grow+(on?btn('syncOne',icon('refresh-cw')+'同步','outline',id):'')+toggle+'</div>'+
-      (on||s.path||n?'<div class="source-strip flex">'+status+(root?'<span class="sub">'+rootStatus(id,s)+'</span>':'')+records+grow+(on&&rootType(id)==='folder'?btn(s.recursive?'syncTop':'syncTree',s.recursive?'改为仅同步顶层':'含子目录同步','link',id):'')+(on?btn('includeSource',icon(summary?'check-square':'square')+'参与总结',summary?'participating':'outline',id):'')+(s.path?btn('clear',icon('unlink')+'断开','link',id):'')+'</div>':'')+
+    return '<article class="source-row"><div class="flex">'+head+grow+(on?syncRoot(id,s):'')+toggle+'</div>'+
+      (on||s.path||n?'<div class="source-strip flex">'+status+(root?'<span class="sub">'+rootStatus(id,s)+'</span>':'')+records+grow+(on?btn('includeSource',icon(summary?'check-square':'square')+'参与总结',summary?'participating':'outline',id):'')+(s.path?btn('clear',icon('unlink')+'断开','link',id):'')+'</div>':'')+
       (state.pendingCounts[id]||state.archives[id]?'<div class="flex sub archive-strip">'+(state.archives[id]?'浏览器旧副本':'拾光加密副本')+' · '+(state.archives[id]||state.pendingCounts[id])+' 条 · '+(state.pendingCounts[id]?'未加载':'已加载')+grow+
         (state.pendingCounts[id]?btn('loadSource','加载此来源副本','link',id):'')+(state.archives[id]?btn('clearArchive','清理拾光旧副本','link',id):'')+'</div>':'')+
       (s.error?'<div class="message">'+esc(s.error)+'</div>':'')+'</article>'
@@ -59,5 +68,5 @@ function pluginView(){
     (!ext?'<div class="flex root-add">'+addRoots()+'</div>':'')+
     '<div class="seg source-tabs">'+btn('pluginTab','数据源',!ext?'sel':'','sources')+btn('pluginTab','扩展插件 · '+state.plugins.length,ext?'sel':'','extensions')+'</div>'+
     (ext?'<p class="muted section">安装本机 JSON 清单，为工具箱添加工具，或为工作记录添加新的数据来源。</p><div class="card section">'+(state.plugins.map(extension).join('')||empty('尚未安装扩展插件'))+'</div>':
-    '<p class="muted section">'+(connected.length?'切页不会同步。选择「同步」读取原应用，选择「加载」查看拾光中已保存的副本。浏览器只读链接到原文件，退出后释放本次读取的记录。':'连接后手动同步。浏览器只读链接到原文件，退出后释放本次读取的记录。')+'</p>'+group('已连接',connected)+group('可连接',unused))
+    '<p class="muted section">'+(connected.length?'「同步」读取原应用，「加载」只查看已有副本。同步全部沿用各目录上次的范围。浏览器记录仅本次可见。':'连接后手动同步。浏览器只读链接到原文件，退出后释放本次读取的记录。')+'</p>'+group('已连接',connected)+group('可连接',unused))
 }

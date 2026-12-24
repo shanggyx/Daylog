@@ -976,6 +976,18 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   await request('clear',{id:secondFolder})
   await click('nav','plugins')
   await until('document.querySelector("[data-do=clear][data-val=folder]")')
+  assert.ok(await js(`(()=>{
+    const copy=document.querySelector('.source-location .path-copy')
+    const path=copy.previousElementSibling
+    const gap=copy.getBoundingClientRect().left-path.getBoundingClientRect().right
+    copy.focus()
+    return gap>=0&&gap<=6&&getComputedStyle(copy).opacity==='1'&&copy.title==='复制目录路径'
+  })()`))
+  await capture('folder-scope')
+  await click('syncTree','folder')
+  await until('state.sources.folder.recursive===true && document.querySelector("[data-do=syncTop][data-val=folder]")')
+  await click('syncTop','folder')
+  await until('state.sources.folder.recursive===false && document.querySelector("[data-do=syncTree][data-val=folder]")')
   await click('syncOne','folder')
   await until('document.querySelector("[data-do=sourceHistory][data-val=folder]")')
   await click('sourceHistory','folder')
