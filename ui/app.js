@@ -170,7 +170,7 @@ async function render(focus=false,scroll){
   main.innerHTML='<div class="wrap">'+({home,center:centerView,chat:chatView,settings:settingsView,releases:releaseView,history:historyView,tools:toolkit,plugins:pluginView})[view]()+'</div>'
   if(document.body.classList.contains('preview-only'))for(const row of main.querySelectorAll('.line'))row.disabled=true
   draw()
-  if(view==='chat'){syncChatScroll();showChatFiles()}
+  if(view==='chat')mountChat()
   centerMount()
   refreshWarning().catch(fail)
   if(scroll!==undefined)main.scrollTop=scroll

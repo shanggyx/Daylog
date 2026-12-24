@@ -15,6 +15,11 @@ async function workspaceData(id){
   const selected=threadId
   const threads=await call('chatList')
   const active=threads.find(t=>t.id===selected)
+  const key=active?.id||''
+  if(!draftsByThread.has(key)){
+    const saved=await call('chatDraftRead',{id:key})
+    if(!draftsByThread.has(key))draftsByThread.set(key,saved)
+  }
   return {threads,active,intentModel:await call('intentRead'),turns:active?await call('chatRead',{id:selected}):[]}
 }
 function item(title,detail,control){
@@ -95,16 +100,6 @@ function releaseView(){
     <h2>${esc(r.title)}</h2>${[['features','新增功能','plus-circle'],['fixes','问题修复','check-circle-2']].map(([key,t,ic])=>'<h3 class="flex">'+icon(ic)+t+'</h3><ul>'+r[key].map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>').join('')}</section>`).join('')+'</div>'
 }
 function providerId(){return JSON.stringify([engine.mode,engine.base,engine.model])}
-function textBlock(text){
-  return text.split(/\x60\x60\x60/).map((part,i)=>{
-    if(i%2===0)return esc(part).replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/\x60([^\x60\n]+)\x60/g,'<code>$1</code>')
-    const m=part.match(/^([\w.+-]{0,25})\n/)
-    return '<div class="snippet"><div class="flex">'+esc(m?.[1]||'代码')+grow+btn('copyCode',icon('copy')+'复制','tiny')+'</div><pre>'+esc(part.slice(m?.[0].length||0))+'</pre></div>'
-  }).join('')
-}
-function turnMarkup(t){
-  return '<div class="question">'+esc(t.question)+fileActions(t)+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' '+esc(t.provider?JSON.parse(t.provider)[2]:'拾光助手')+(t.label?' · '+esc(t.label):'')+'</div><div class="answer">'+textBlock(t.answer)+'</div>'+btn('copyReply',icon('copy')+'复制回复','link',t.num)+(t.label==='工具箱'?btn('nav','打开工具箱','link','tools'):'')+'</div>'
-}
 function chatView(){
   const {threads,active,turns}=workspace
   const current=active?.id||''
@@ -115,11 +110,11 @@ function chatView(){
     <div class="threads card">
       ${btn('newChat',icon('plus')+'新建对话','primary')}
       <input type="search" id="threadSearch" placeholder="搜索对话" value="${esc(chatSearch)}">
-      <div class="thread-list">${threads.map(t=>btn('selectThread',icon('message-square')+'<span class="clip">'+esc(t.title)+'</span>',t.id===current?'current':'',t.id)).join('')||'<div class="empty">暂无对话</div>'}</div>
+      <div class="thread-list">${threadRows(threads,current)}</div><p class="sub no-threads" hidden>没有匹配的对话</p>
     </div>
     <section class="conversation card">
-    <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${active?btn('renameChat',icon('pencil'),'tiny')+btn('deleteChat',icon('trash-2'),'tiny'):''}</div>
-    <div class="messages">${turns.map(turnMarkup).join('')}
+    <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
+    <div class="messages">${(waiting&&chatJob.before?turns.filter(t=>t.num<chatJob.before):turns).map(turnMarkup).join('')}
     ${waiting?'<div class="question">'+esc(chatJob.question)+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(chatJob.partial)+'</div></div>':''}
     ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可以问工作进展，也可以拖入文档、图片或视频。':'连接本地模型或云端 API，开始第一段对话。'}</p>
     <div class="flex">${ready?btn('suggest','今天做了什么？','outline','today')+btn('suggest','拆解任务','outline','plan')+btn('suggest','添加工具','outline','tool'):btn('modelSettings',icon('settings-2')+'配置模型','outline')}</div></div>`:''}
@@ -127,14 +122,16 @@ function chatView(){
     <div class="composer">
       ${differentHost(active,turns)?'<p class="message">服务地址已更换，本次不会转发原服务的上下文。</p>':''}
       <div id="chatFiles"></div>
-      <textarea id="chatInput" maxlength="12000" rows="3" placeholder="输入消息" ${waiting?'disabled':''}>${esc(draftsByThread.get(current)||'')}</textarea>
+      ${chatEditor(current,!!chatJob)}
       ${chatControls()}
-      <p class="sub attachment-help">支持 ZIP 和文档 · 图片和视频需视觉模型 · 原件仅存本机</p>
+      <p class="sub attachment-help"><button id="draftStatus" data-do="retryDraft" ${!chatJob&&unsavedDrafts.has(current)?'':'disabled'}>${draftLabel(current)}</button> 支持粘贴图片和文件 · 未发送的附件仅本次保留</p>
     </div></section>
   </div>`
 }
 function filterThreads(){
-  for(const b of document.querySelectorAll('.thread-list button'))b.hidden=!b.textContent.toLowerCase().includes(chatSearch.trim().toLowerCase())
+  const rows=document.querySelectorAll('.thread-row')
+  for(const b of rows)b.hidden=!b.querySelector('.clip').textContent.toLowerCase().includes(chatSearch.trim().toLowerCase())
+  $('.no-threads').hidden=!rows.length||!!$('.thread-row:not([hidden])')
 }
 function syncChatScroll(){
   const box=$('.messages')
@@ -152,39 +149,45 @@ window.daylog.onDelta(({token,text})=>{
 })
 document.addEventListener('input',e=>{
   if(e.target.id==='threadSearch'){chatSearch=e.target.value;filterThreads()}
-  if(e.target.id==='chatInput')draftsByThread.set(threadId,e.target.value)
-})
-document.addEventListener('keydown',e=>{
-  if(e.target.id==='chatInput'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
-    e.preventDefault()
-    if(!chatJob&&!e.repeat)sendChat().catch(fail)
+  if(e.target.id==='chatInput'&&view==='chat'&&!chatJob){
+    saveChatDraft(workspace.active?.id||'',e.target.value)
+    showCommands(e.target.value)
+    clearTimeout(previewTimer)
+    if(mdOpen)previewTimer=setTimeout(updateEditor,110)
   }
 })
-async function sendChat(){
+async function sendChat(revision){
   if(voiceSession)return notify('请先完成语音输入')
   if(chatJob||view!=='chat'||!$('#chatInput'))return
-  if(engine.mode==='rules')return modelSettings()
-  const files=[...attached()]
-  const question=$('#chatInput').value.trim()||(files.length?'请分析所附资料，归纳要点。':'')
+  if(!revision&&engine.mode==='rules')return modelSettings()
+  const files=revision?[]:[...attached()]
+  const question=revision?.question||$('#chatInput').value.trim()||(files.length?'请分析所附资料，归纳要点。':'')
   if(!question)return notify('请输入一条消息')
-  const job=chatJob={id:threadId,files,ids:[],provider:providerId(),target:chatTarget,question,partial:'',token:crypto.randomUUID()}
-  draftsByThread.delete(job.id)
+  const job=chatJob={id:threadId,before:revision?.before,files,ids:[],provider:revision?.profile||providerId(),target:chatTarget,question,partial:'',token:crypto.randomUUID()}
+  if(!revision)draftsByThread.set(job.id,'')
   try{
     await render()
-    if(job.cancelled){draftsByThread.set(job.id,question);return}
+    if(job.cancelled)throw Error('已停止生成')
     const inputs=await prepareInputs(job)
     job.requesting=true
-    const id=await call('chatSend',{id:job.id,question,token:job.token,target:job.target,provider:job.provider,inputs,ids:job.ids})
-    chatFiles.delete(job.id)
-    if(job.target!=='off')chatTarget='auto'
-    if(view==='chat'&&threadId===job.id){threadId=id;chatSearch=''}
+    const id=await call('chatSend',{id:job.id,before:job.before,question,token:job.token,target:job.target,provider:job.provider,inputs,ids:job.ids})
+    if(!revision){chatFiles.delete(job.id);draftWrites.delete(job.id);unsavedDrafts.delete(job.id);draftsByThread.delete(job.id)}
+    if(revision||job.target!=='off')chatTarget='auto'
+    if(view==='chat'&&threadId===job.id){
+      if(revision)remember()
+      threadId=id;chatSearch=''
+    }
   }catch(e){
     if(job.ids.length)await call('mediaAbort',job.ids).catch(fail)
-    draftsByThread.set(job.id,question)
+    if(!revision)saveChatDraft(job.id,question)
+    else if(view==='chat'&&threadId===job.id){
+      const original=workspace.turns.find(t=>t.num===job.before)
+      if(original&&!modal.open)revisionDialog({...original,question},revision.edit,revision.profile)
+    }
     notify(e.message)
   }finally{
     chatJob=null
-    if(view==='chat'){await render();$('#chatInput')?.focus()}
+    if(view==='chat'){await render();if(!modal.open)$('#chatInput')?.focus()}
     else refreshWarning().catch(fail)
   }
 }
@@ -226,7 +229,12 @@ async function workspaceAction(a,v){
     case 'installUpdate':{
       if(chatJob||modelJob||moving||saving||voiceSession)return notify('请先完成正在进行的操作')
       if(jobDraft.trim()||submitting||identifying)return notify('请先处理任务中心的草稿')
-      if([...draftsByThread.values()].some(t=>t?.trim())||[...chatFiles.values()].some(f=>f.length))return notify('请先处理 AI 对话中的草稿和附件')
+      if(unsavedDrafts.size){
+        const id=unsavedDrafts.values().next().value
+        const failed=id?(await call('chatList')).find(t=>t.id===id)?.title:'新对话'
+        return notify('请在 AI 对话「'+(failed||'未保存')+'」中重试保存文字草稿')
+      }
+      if(draftWrites.size||[...chatFiles.values()].some(f=>f.length))return notify('请先等待文字草稿保存并处理待发送的附件')
       const options={version:v,position:position(),resume:!!$('#resumeUpdate')?.checked,light:!!$('#lightUpdate')?.checked}
       const block=e=>e.preventDefault()
       modal.addEventListener('cancel',block)
@@ -248,9 +256,9 @@ async function workspaceAction(a,v){
     case 'composeTool':
       if(chatJob)return notify('请等待本次对话结束')
       if(engine.mode==='rules')return modelSettings()
-      if(draftsByThread.get('')||chatFiles.get('')?.length)return notify('请先处理新对话中的草稿和附件')
+      if(draftsByThread.get('')||chatFiles.get('')?.length||await call('chatDraftRead',{id:''}))return notify('请先处理新对话中的草稿和附件')
       threadId='';chatTarget='auto'
-      draftsByThread.set('','添加一个先去重再排序的工具')
+      saveChatDraft('','添加一个先去重再排序的工具')
       await go('chat')
       $('#chatInput').select()
       return
@@ -262,7 +270,7 @@ async function workspaceAction(a,v){
     case 'newChat':case 'selectThread':
       if(chatJob)return notify('请先停止当前回复')
       if(a==='newChat'&&!threadId){$('#chatInput')?.focus();return}
-      threadId=v||'';chatSearch='';break
+      remember();threadId=v||'';chatSearch='';chatTarget='auto';break
     case 'suggest':{
       if(chatJob)return
       const field=$('#chatInput')
@@ -281,7 +289,7 @@ async function workspaceAction(a,v){
     case 'deleteChat':
       if(chatJob)return notify('请先停止当前回复')
       return reviewRemoval('chatDelete',threadId)
-    default:return featureAction(a,v)
+    default:return chatAction(a,v)
   }
   return render()
 }

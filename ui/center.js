@@ -15,8 +15,8 @@ async function reviewRemoval(action,id){
   const clear=action==='clear',plugin=action==='uninstall',chat=action==='chatDelete'
   const title=clear?'断开数据来源':plugin?'卸载插件':chat?'删除对话':'删除随手记'
   const affected=clear||plugin?(r.kind==='tool'?'移除拾光中的插件配置。':(plugin?'卸载插件，':'断开连接，')+'清除拾光导入的 '+r.count+' 条历史记录。'):
-    (chat?'删除本对话的 '+r.count+' 轮问答':'删除这条随手记')+'，以及 '+r.files+' 个保存在拾光的附件副本。'
-  const kept=clear||plugin?'原应用中的记录、源目录和原始文件都会保留。':'原始文件和已另存的副本都会保留。'
+    (chat?'删除本对话的 '+r.count+' 轮问答'+(r.draft?'和文字草稿':''):'删除这条随手记')+'，以及 '+r.files+' 个保存在拾光的附件副本。'
+  const kept=chat?'其他分支、共用的附件和原始文件都会保留。':clear||plugin?'原应用中的记录、源目录和原始文件都会保留。':'原始文件和已另存的副本都会保留。'
   const also=(clear||plugin)&&r.kind!=='tool'?'已有对话和导出的报告不受影响。':''
   const row=(i,subject,body,cls)=>'<div class="impact '+cls+'">'+icon(i)+'<div><b>'+subject+'</b><p>'+body+'</p></div></div>'
   dialog(title,'<div class="impact-name">'+icon(clear?'unlink':plugin?'puzzle':'trash-2')+'<div class="grow"><b>'+esc(r.name)+'</b>'+(r.path?'<div class="sub">'+esc(r.path)+'</div>':'')+'</div></div>'+
@@ -41,7 +41,7 @@ async function removalAction(a){
     removalPreview=null;modal.close()
     throw error
   }finally{removalBusy=false;buttons.forEach(b=>b.disabled=false)}
-  if(r.action==='chatDelete'){chatFiles.delete(r.id);draftsByThread.delete(r.id);if(threadId===r.id)threadId=''}
+  if(r.action==='chatDelete'){chatFiles.delete(r.id);draftsByThread.delete(r.id);draftWrites.delete(r.id);unsavedDrafts.delete(r.id);if(threadId===r.id)threadId=''}
   generated.clear()
   modal.close();removalPreview=null
   await render()

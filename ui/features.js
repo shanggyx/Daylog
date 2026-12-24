@@ -36,7 +36,7 @@ function referenceMenu(){
   return '<select id="chatTarget" aria-label="调用历史和插件" title="自动识别工作回顾，或指定要调用的插件">'+groups.map(([label,opts])=>'<optgroup label="'+label+'">'+opts.map(([id,name])=>'<option value="'+esc(id)+'" '+(id===chatTarget?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>'
 }
 function chatControls(){
-  return '<div class="flex compose-actions"><input type="file" multiple hidden id="chatPicker">'+btn('attach',icon('paperclip')+'附件','tiny')+referenceMenu()+btn('voice',icon('mic')+'语音','tiny','chat')+btn('jobFromChat',icon('workflow')+(profilesCache.some(p=>p.mode==='cloud'&&modelKey(p)===intentKey())?'委派 · 云端分流':'自动委派'),'tiny')+grow+'<span class="sub">'+(engine.mode==='cloud'?'云端 API':engineNames[engine.mode])+'</span>'+
+  return '<div class="flex compose-actions"><input type="file" multiple hidden id="chatPicker">'+btn('toggleMD','MD','tiny md-toggle')+actionIcon('attach','paperclip','添加附件或粘贴图片')+referenceMenu()+btn('voice',icon('mic')+'语音','tiny','chat')+btn('jobFromChat',icon('workflow')+(profilesCache.some(p=>p.mode==='cloud'&&modelKey(p)===intentKey())?'委派 · 云端分流':'自动委派'),'tiny')+grow+'<span class="sub">'+(engine.mode==='cloud'?'云端 API':engineNames[engine.mode])+'</span>'+
   (chatJob?btn('stopChat',icon('square')+'停止','outline'):btn(engine.mode!=='rules'?'sendChat':'modelSettings',engine.mode!=='rules'?'发送'+icon('arrow-up'):'配置模型','primary'))+'</div>'
 }
 function fileActions(t){

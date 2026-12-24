@@ -351,11 +351,19 @@ async function handle(action,arg) {
       if(!link)throw Error('暂无 T3 会话地址')
       await shell.openExternal(link);return
     }
+    case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
     case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
     case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'localModels':case 'modelTest':case 'cancelModel':
       return models.run(action,arg)
     case 'mediaBegin':case 'mediaChunk':case 'mediaAbort':case 'omit':case 'includeSource':
       return request(action,arg)
+    case 'chatLink':{
+      if(typeof arg!=='string'||arg.length>2048)throw Error('无效链接')
+      const link=new URL(arg)
+      if(!['https:','http:'].includes(link.protocol)||link.username||link.password)throw Error('仅支持普通网页链接')
+      if(!smoke&&await confirm('在浏览器中打开链接？',link.href))await shell.openExternal(link.href)
+      return
+    }
     case 'copy':clipboard.writeText(arg);return true
     case 'export':{
       const result=await dialog.showSaveDialog(win,{defaultPath:'Daylog-'+arg.date+'.md',filters:[{name:'Markdown',extensions:['md']}]})
@@ -445,9 +453,20 @@ app.whenReady().then(async()=>{
   })
   win=new BrowserWindow({width:1240,height:840,minWidth:965,minHeight:710,frame:false,show:false,backgroundColor:'#fafaf9',icon:path.join(__dirname,'ui/icon.png'),webPreferences:{offscreen:smoke,preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
   win.setMenu(null)
-  let normalClose=false
+  const draftWrites=new Set()
+  let normalClose=false,closingDraft=false
   win.on('close',e=>{
     if(transferring||accounts.changing||installing&&!relaunching)e.preventDefault()
+    if(!e.defaultPrevented&&draftWrites.size){
+      e.preventDefault()
+      if(!closingDraft){
+        closingDraft=true
+        Promise.allSettled([...draftWrites]).then(()=>{
+          closingDraft=false
+          if(!win.isDestroyed())win.close()
+        })
+      }
+    }
     normalClose=!e.defaultPrevented&&!installing&&!relaunching
     updateAbort?.abort()
   })
@@ -475,7 +494,9 @@ app.whenReady().then(async()=>{
       if(installing)throw Error('正在安装更新')
       if(action==='size')return {data:win.isMaximized()}
       if(['min','max','close'].includes(action))return {data:await handle(action,arg)}
-      const data=await accounts.dispatch(action,arg,generation,handle,stopWorkspace)
+      const operation=accounts.dispatch(action,arg,generation,handle,stopWorkspace)
+      if(action==='chatDraft')draftWrites.add(operation)
+      const data=await operation.finally(()=>draftWrites.delete(operation))
       if(action==='session'&&resumedPage){
         if(data.name&&!data.locked)data.position=resumedPage
         resumedPage=null
