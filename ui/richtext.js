@@ -101,11 +101,22 @@ function markdownEdit(value,start,end,kind){
   return change(result,lines.length===1&&!undo?prefix(0).length:0,lines.length===1&&!undo?lines[0].length:result.length)
 }
 
+let chatMath,libraryLoad
+function loadMarkdown(){
+  return libraryLoad??=Promise.all(['marked','purify','katex'].map(name=>new Promise((resolve,reject)=>{
+    const script=document.createElement('script')
+    script.src=name+'.js'
+    script.onload=resolve
+    script.onerror=()=>reject(Error('排版模块加载失败'))
+    document.head.append(script)
+  }))).then(()=>{
 const chatParser=new marked.Marked({gfm:true,breaks:true,renderer:{
   html:token=>esc(token.raw),
   image:token=>esc(token.text||'图片')
 }})
-const chatMath=mathMarkdown(chatParser)
+chatMath=mathMarkdown(chatParser)
+  }).catch(e=>{libraryLoad=null;throw e})
+}
 function paintMarkdown(box,source){
   box.classList.remove('plain')
   // No raw HTML, remote images, IDs or event attributes. Insert a sanitized fragment once.

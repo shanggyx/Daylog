@@ -3,20 +3,21 @@ const chatFiles=new Map()
 const attached=(id=threadId)=>chatFiles.get(id)||[]
 function attach(files){
   if(composerBusy()||modal.open||view!=='chat')return
-  const list=attached()
+  const list=[...attached()]
   for(const file of files){
     if(list.length===6){notify('每条消息最多 6 个附件');break}
     const movie=file.type.startsWith('video/')||/\.(mp4|mov|webm|mkv|avi)$/i.test(file.name)
     if(!file.size||file.size>(movie?maxVideo:maxFile)){notify('请检查附件大小，文件与图片最多 500 MB，视频最多 1 GB');continue}
     list.push(file)
   }
-  chatFiles.set(threadId,list)
-  showChatFiles()
+  setAttachments(list)
 }
 function showChatFiles(){
   const box=$('#chatFiles')
   if(!box)return
-  box.innerHTML=attached().map((f,i)=>btn('detach',icon('paperclip')+'<span class="clip">'+esc(f.name)+'</span><small>'+sizeText(f.size)+'</small>'+icon('x'),'file-pill',i)).join('')
+  revokePictures()
+  paintLinks()
+  box.innerHTML=attached().map((f,i)=>fileChip(f,i)).join('')
   if(box.childElementCount)draw()
 }
 document.addEventListener('change',e=>{
@@ -134,7 +135,7 @@ async function extract(file,job){
   checkJob(job)
   let text='',images=[]
   if(/\.zip$/i.test(file.name)||['application/zip','application/x-zip-compressed'].includes(file.type)){
-    const result=await archives.analyze(file,job,t=>{const status=$('#processing');if(status)status.textContent=t},extract)
+    const result=await archives.analyze(file,job,t=>{const status=activeChat()===job&&$('#processing');if(status)status.textContent=t},extract)
     text=result.text;images=result.images
   }else if(/\.(pdf)$/i.test(file.name))text=await pdfContent(file,job)
   else if(/\.(docx|pptx|xlsx)$/i.test(file.name))text=await officeContent(file,job)
@@ -161,10 +162,14 @@ async function extract(file,job){
 }
 async function prepareInputs(job){
   const inputs=[]
-  for(const file of job.files){
+  for(const file of job.stored||job.files){
     checkJob(job)
-    const progress=message=>{const status=$('#processing');if(status)status.textContent=message}
+    const progress=message=>{const status=activeChat()===job&&$('#processing');if(status)status.textContent=message}
     progress('正在读取 '+file.name)
+    if(job.stored){
+      inputs.push(await extract(await readSavedFile(file,job),job))
+      continue
+    }
     const head=new Uint8Array(await file.slice(0,512).arrayBuffer())
     const id=await call('mediaBegin',{name:file.name,head,size:file.size})
     job.ids.push(id)
@@ -178,6 +183,6 @@ async function prepareInputs(job){
     }
   }
   checkJob(job)
-  const status=$('#processing');if(status)status.textContent='正在请求模型'
+  const status=activeChat()===job&&$('#processing');if(status)status.textContent='正在请求模型'
   return inputs
 }

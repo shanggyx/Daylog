@@ -105,8 +105,11 @@ function center(){
   return hub=new TaskHub(accounts.file(),safeStorage,{desktop,key:accounts.master})
 }
 function detach(){alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
-app.on('before-quit',detach)
+app.on('before-quit',()=>{require('./lib/workbench.cjs').stopPython();detach()})
+let viewer
 async function stopWorkspace(){
+  viewer=null
+  require('./lib/workbench.cjs').stopPython()
   folders={}
   detach()
   if(worker)await worker.terminate()
@@ -222,7 +225,9 @@ async function moveFolder(arg){
     if(!from||!folder||arg.source!==from||arg.parent!==folder)throw Error('请重新选择两个目录')
     const job=plan(from,folder,reserved())
     if(!await confirm('确认移动整个文件夹？',job.from+'\n→ '+job.to+'\n移动后原路径将不再可用。跨盘中断可能只完成部分文件。'))return
-    const dest=await transfer(job,reserved())
+    const release=center().reserve([job.from,job.to])
+    let dest
+    try{dest=await transfer(job,reserved())}finally{release()}
     folders={}
     return dest
   }finally{transferring=false}
@@ -255,7 +260,7 @@ async function handle(action,arg,generation) {
       if(smoke||!installed)throw Error('请使用 Windows 安装版更新')
       const release=updateOffer
       if(!release||arg?.version!==release.version||checking)throw Error('版本已变化，请重新检查')
-      if(accounts.active!==1||transferring||models.current||hub?.db.prepare("SELECT 1 FROM delegation WHERE status IN ('queued','running','starting','waiting','reviewing','localRunning') LIMIT 1").get())throw Error('请先完成正在运行的任务')
+      if(accounts.active!==1||transferring||models.busy||hub?.db.prepare("SELECT 1 FROM delegation WHERE status IN ('queued','running','starting','waiting','reviewing','localRunning') LIMIT 1").get())throw Error('请先完成正在运行的任务')
       installing=true
       let ready,staged
       const prepareLogin=()=>{
@@ -332,6 +337,20 @@ async function handle(action,arg,generation) {
     }
     case 'voiceReady':require('./lib/asr.cjs').voiceModel();allowAudioUntil=Date.now()+15000;return true
     case 'transcribe':return require('./lib/asr.cjs').transcribe(arg)
+    case 'browseStart':{
+      const dir=await pick('选择要只读预览的目录',true)
+      if(!dir||generation!==accounts.generation)return
+      viewer=new (require('./lib/workbench.cjs').Viewer)(dir,reserved())
+      return viewer.read({token:viewer.token})
+    }
+    case 'browseRead':{
+      if(!viewer)throw Error('请重新选择目录')
+      return viewer.read(arg)
+    }
+    case 'browseClose':if(viewer?.token===arg)viewer=null;return
+    case 'python':return require('./lib/workbench.cjs').python(arg)
+    case 'goalReceipt':return center().get(arg)
+    case 'goalChange':return center().goals.change(arg)
     case 'jobs':return center().snapshot()
     case 'jobProject':{
       const dir=await pick('选择已在 T3 Code 中打开的项目目录',true)
@@ -349,7 +368,9 @@ async function handle(action,arg,generation) {
     case 'intentCancel':return center().cancelSubmission()
     case 'jobSubmit':return center().submit(arg)
     case 'jobApprove':return center().approve(arg)
-    case 'jobAction':return center().action(arg.id,arg.action)
+    case 'jobAction':
+      if(arg.action==='release'&&!await confirm('已核对 T3 执行结束？','解除后其他任务可能写入同一目录。'))return
+      return center().action(arg.id,arg.action)
     case 'jobOpen':{
       const job=center().get(arg),link=safeLink(job.threadId,job.link)
       if(!link)throw Error('暂无 T3 会话地址')
@@ -372,9 +393,10 @@ async function handle(action,arg,generation) {
       await request(action,arg)
       if(!arg)alerts.dismiss()
       return
+    case 'discardEmpty':case 'memoryChange':case 'chatStart':case 'queueList':case 'queuePut':case 'queueDrop':case 'fileChunk':
     case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
     case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
-    case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'localModels':case 'modelTest':case 'cancelModel':
+    case 'suggestMemory':case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'localModels':case 'modelTest':case 'cancelModel':
       return models.run(action,arg)
     case 'mediaBegin':case 'mediaChunk':case 'mediaAbort':case 'omit':case 'includeSource':
       return request(action,arg)
@@ -384,6 +406,16 @@ async function handle(action,arg,generation) {
       if(!['https:','http:'].includes(link.protocol)||link.username||link.password)throw Error('仅支持普通网页链接')
       if(!smoke&&await confirm('在浏览器中打开链接？',link.href))await shell.openExternal(link.href)
       return
+    }
+    case 'extraImageSave':case 'extraImageCopy':{
+      if(!(arg instanceof Uint8Array)||arg.length>85000000)throw Error('图片大小超限')
+      const image=require('electron').nativeImage.createFromBuffer(Buffer.from(arg))
+      if(image.isEmpty())throw Error('无法读取图片')
+      if(action==='extraImageCopy'){clipboard.writeImage(image);return true}
+      const out=await dialog.showSaveDialog(win,{defaultPath:'Daylog.png',filters:[{name:'PNG',extensions:['png']}]})
+      if(out.canceled)return false
+      await fs.promises.writeFile(out.filePath,image.toPNG())
+      return true
     }
     case 'copy':clipboard.writeText(arg);return true
     case 'export':{
@@ -522,7 +554,7 @@ app.whenReady().then(async()=>{
       if(action==='size')return {data:win.isMaximized()}
       if(['min','max','close'].includes(action))return {data:await handle(action,arg)}
       const operation=accounts.dispatch(action,arg,generation,(a,v)=>handle(a,v,generation),stopWorkspace)
-      if(action==='chatDraft')draftWrites.add(operation)
+      if(['chatDraft','queuePut','queueDrop'].includes(action))draftWrites.add(operation)
       const data=await operation.finally(()=>draftWrites.delete(operation))
       if(generation!==undefined&&generation!==accounts.generation)alerts.clear()
       if(action==='session'&&resumedPage){

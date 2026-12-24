@@ -68,7 +68,7 @@ function loginPage(){
   $('[name=name]').focus()
 }
 async function switchAccount(action,values){
-  if(chatJob||chatQueues.size)return notify('请先处理 AI 对话中的排队消息')
+  if(chatJobs.size||queueBusy())return notify('请先处理 AI 对话中的排队消息')
   if(switching)return
   switching=true
   const form=$('#credentials')
@@ -135,6 +135,7 @@ async function start(){
   showWindowState(await call('size'))
   sessionInfo=await call('session')
   if(sessionInfo.locked)return loginPage()
+  await restoreQueues()
   accountButton()
   document.body.className=''
   const page=sessionInfo.position

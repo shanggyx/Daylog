@@ -128,8 +128,8 @@ function composerOptions(){
 }
 function centerView(){
   const online=workspace.installed&&workspace.router
-  return heading('任务中心','<span class="bridge '+(online?'ready':'')+'">'+(online?'T3 路由已配置':workspace.installed?'未启用 Router Lab':'未检测到 T3')+'</span>'+btn('modelSettings',icon('settings-2')+'模型设置','outline'))+
-  '<section class="card task-form"><div class="flex"><h2>新任务</h2>'+grow+'<span class="sub" id="jobChars">'+jobDraft.length+' / 6000</span></div>'+
+  return heading('任务中心',btn('extraBrowse',icon('folder-open')+'预览文件','outline')+btn('extraGoal',icon('target')+'持续目标','outline')+'<span class="bridge '+(online?'ready':'')+'">'+(online?'T3 路由已配置':workspace.installed?'未启用 Router Lab':'未检测到 T3')+'</span>'+btn('modelSettings',icon('settings-2')+'模型设置','outline'))+
+  '<div id="goals">'+goalRows()+'</div><section class="card task-form"><div class="flex"><h2>新任务</h2>'+grow+'<span class="sub" id="jobChars">'+jobDraft.length+' / 6000</span></div>'+
   '<textarea id="jobText" maxlength="6000" placeholder="输入要委派的任务，例如「打开微信群聊 课程讨论群」或「打开飞书和豆包」">'+esc(jobDraft)+'</textarea>'+shortcuts()+'<div id="routeOptions">'+routeOptions()+'</div></section>'+
   '<div class="section flex"><h2>委派记录</h2><span class="count" id="jobTotal"></span>'+grow+btn('jobRefresh',icon('refresh-cw')+'刷新','link')+'</div><section id="jobList"></section>'
 }
@@ -140,6 +140,7 @@ function jobRow(j){
   const controls=(j.link?btn('jobOpen',icon('external-link')+'在 T3 查看','outline',j.id):'')+
     (inFlight(j)&&j.status!=='starting'?btn('jobStop',j.status==='localRunning'?'停止处理':j.status==='queued'?'取消排队':j.threadId&&j.status!=='reviewing'?'停止跟踪':'停止等待','outline',j.id):'')+
     (j.threadId&&!j.reviewStarted&&['attention','paused'].includes(j.status)?btn('jobResume','重查原会话','outline',j.id):'')+
+    (j.canRelease?btn('extraRelease','确认外部已结束','outline',j.id):'')+
     (!inFlight(j)?btn('jobReuse','复用任务','outline',j.id):'')
   const trace=j.preview?'<div class="preview-flow">'+icon('workflow')+'<span>'+esc(member)+'</span>'+icon('chevron-right')+'<b class="clip">'+esc(model)+'</b>'+grow+'</div>':''
   const block=(name,value)=>value?'<h3>'+esc(name)+'</h3><div class="task-output">'+esc(value)+'</div>':''
@@ -167,6 +168,7 @@ async function refreshJobs(){
   if(view!=='center'||current!==workspace||savingIntent||version!==intentVersion)return
   const changed=JSON.stringify(result.jobs)!==JSON.stringify(workspace.jobs)
   const changedTop=JSON.stringify(result.frequent)!==JSON.stringify(workspace.frequent)
+  if(JSON.stringify(result.goals)!==JSON.stringify(workspace.goals))$('#goals').innerHTML=goalRows(result.goals)
   workspace=result
   if(changedTop)updateShortcuts()
   if(changed)paintJobs()
@@ -202,7 +204,7 @@ async function centerAction(a,v){
   if(a==='voice')return recordVoice(v)
   if(a==='jobFromChat'){
     if(voiceSession||submitting||identifying||view!=='chat')return
-    if(chatJob||attached().length)return notify('请先完成当前对话，任务中心只接收文字')
+    if(activeChat()||attached().length)return notify('请先完成当前对话，任务中心只接收文字')
     if($('#chatInput').value.length>6000)return notify('委派文字最多 6000 字')
     const draft=$('#chatInput').value
     if(!draft.trim())return notify('请先输入任务')
@@ -269,7 +271,7 @@ let voiceSession
 async function recordVoice(place){
   if(voiceSession){voiceSession.stop();return}
   const field=$(place==='chat'?'#chatInput':'#jobText')
-  if(!field||field.disabled||chatJob||submitting||identifying||savingIntent)return
+  if(!field||field.disabled||activeChat()||submitting||identifying||savingIntent)return
   const button=document.querySelector('[data-do="voice"][data-val="'+place+'"]')
   let stream,recorder,timer,discard=false
   const release=()=>{clearTimeout(timer);stream?.getTracks().forEach(track=>track.stop())}

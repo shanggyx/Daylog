@@ -10,7 +10,7 @@ function drawDraftLabel(id){
   const el=$('#draftStatus')
   if(el&&threadId===id){
     el.textContent=draftLabel(id)
-    el.disabled=!!chatJob||!unsavedDrafts.has(id)
+    el.disabled=!!activeChat()||!unsavedDrafts.has(id)
   }
 }
 function actionIcon(action,glyph,title,value='',cls=''){
@@ -72,7 +72,7 @@ function turnMarkup(t){
       <div class="assistant-label">${icon('sparkles')}<span class="clip">${esc(model)}${t.label?' · '+esc(t.label):''}</span>${t.excluded?'<small>已排除上下文</small>':''}</div>
       <div class="answer formatted"></div>
       <div class="turn-actions">${messageTime(t.created,'回复完成')}<div class="message-tools">
-        ${op('copyReply','copy','复制回答')+op('retryTurn','refresh-cw','换模型或重新生成')+op('forkTurn','git-fork','从此处分支到新对话')+op('excludeTurn',t.excluded?'eye':'eye-off',t.excluded?'恢复上下文':'从上下文排除此轮')}
+        ${op('copyReply','copy','复制回答')+op('extraLearn','brain','提炼记忆，确认后保存')+op('retryTurn','refresh-cw','换模型或重新生成')+op('forkTurn','git-fork','从此处分支到新对话')+op('excludeTurn',t.excluded?'eye':'eye-off',t.excluded?'恢复上下文':'从上下文排除此轮')}
       ${replyTiming(t)}${t.label==='工具箱'?btn('nav','打开工具箱','link','tools'):''}</div></div>
     </div></article>`
 }
@@ -121,6 +121,7 @@ function mountChat(preserve){
     const t=turns.get(row.dataset.turn)
     paintMarkdown(row.querySelector('.question .formatted'),t.question)
     paintMarkdown(row.querySelector('.answer'),t.answer)
+    replaceThreadLinks(row)
   }
   updateEditor()
   draw()
@@ -148,6 +149,9 @@ function updateEditor(){
   }
 }
 const chatShortcuts=[
+  ['goal','创建持续目标','target','extraGoal'],
+  ['docker','临时运行 Python','box','extraDocker'],
+  ['memory','管理记忆与偏好','brain','extraMemory'],
   ['md','切换 Markdown 编辑','square-pen','toggleMD'],
   ['model','选择或配置模型','sliders-horizontal','modelSettings'],
   ['context','查看上下文范围','layers','showContext'],
@@ -169,7 +173,7 @@ function showCommands(value){
 async function runCommand(key){
   const entry=commandList.find(row=>row[0]===key)
   if(!entry||composerBusy())return
-  if(chatJob&&!['toggleMD','attach','suggest'].includes(entry[3]))return notify('请先等待当前回复完成')
+  if(activeChat()&&!['toggleMD','attach','suggest'].includes(entry[3]))return notify('请先等待当前回复完成')
   const input=$('#chatInput')
   if(entry[3]==='suggest')input.select()
   else changeChatText(input,()=>{input.value=''})
@@ -208,6 +212,7 @@ async function contextPanel(){
   dialog('本次上下文',`<div class="context-info">
     <div class="flex"><b>${included.length} 轮问答</b>${grow}${used.toLocaleString()} / ${budget.toLocaleString()} 字符</div>
     <progress value="${used}" max="${budget}"></progress><p class="sub">${summary}${truncated?' 超长问答已截取。':''}</p>
+    ${preview.notes?'<details class="context-memory"><summary>将引用 '+preview.notes.length+' 字个人记忆 · 点击核对</summary>'+esc(preview.notes)+'</details>':''}
     ${workspace.turns.map((t,i)=>`<div class="context-row"><small>${i+1}</small><span class="grow clip">${esc(t.question)}</span><small>${t.excluded?'已排除':included.includes(t.num)?'将带入':'未带入'}</small>${btn('excludeTurn',t.excluded?'恢复':'排除','link',t.num)}</div>`).reverse().join('')}
   </div>`,btn('dismiss','完成','primary'))
 }
@@ -226,9 +231,9 @@ async function chatAction(a,v){
   const row=workspace.turns?.find(t=>String(t.num)===v)
   if(a==='copyQuestion')return act('copy',row.question)
   if(a==='copyCode')return
-  if(a==='retryDraft')return chatJob?notify('请先等待回复完成'):saveChatDraft(current,$('#chatInput').value)
+  if(a==='retryDraft')return activeChat()?notify('请先等待回复完成'):saveChatDraft(current,$('#chatInput').value)
   if(!['chatCommand','format','toggleMD','mdPreview','showContext','pinThread','forkTurn','chatVersion','excludeTurn','editTurn','retryTurn','sendRevision'].includes(a))return featureAction(a,v)
-  if(composerBusy()||(chatJob&&!['toggleMD','mdPreview','format','chatCommand'].includes(a))||voiceSession)return notify('请先完成当前输入或回复')
+  if(composerBusy()||(activeChat()&&!['toggleMD','mdPreview','format','chatCommand'].includes(a))||voiceSession)return notify('请先完成当前输入或回复')
   if(pendingChats().length&&['editTurn','retryTurn','sendRevision'].includes(a))return notify('请先处理排队消息')
   switch(a){
     case 'chatCommand':return runCommand(v)

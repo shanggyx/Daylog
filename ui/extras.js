@@ -123,7 +123,7 @@ function modelPanel(){
   </section>`
 }
 function modelSettings(){
-  if(chatJob)return notify('请先停止当前回复')
+  if(activeChat())return notify('请先停止当前回复')
   dialog('模型设置','<div class="seg engine-tabs">'+Object.entries(engineNames).map(([k,v])=>btn('engineTab',v,k===engine.mode?'sel':'',k)).join('')+'</div><div id="modelForm"></div>',btn('testModel','测试连接','outline')+btn('saveModel','保存设置','primary'))
 
   engineTab(engine.mode)
@@ -173,7 +173,7 @@ function updatePanel(){
 }
 function stopModels(){
   liveBudget=0
-  if(modelJob){modelJob=null;call('cancelModel').catch(fail)}
+  if(modelJob){modelJob=null;call('cancelModel',{summary:true}).catch(fail)}
 }
 function liveView(){
   return !switching&&state&&unit==='live'&&(view==='home'||(view==='history'&&!filters.all))

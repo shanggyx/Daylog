@@ -3,7 +3,7 @@
 const chatEdits=new Map()
 function installChatUndo(input,id){
   if(input.disabled)return
-  const snapshot=()=>({text:input.value,start:input.selectionStart,end:input.selectionEnd,dir:input.selectionDirection})
+  const snapshot=()=>({files:[...attached(id)],text:input.value,start:input.selectionStart,end:input.selectionEnd,dir:input.selectionDirection})
   const saved=chatEdits.get(id)
   const history=saved?.current.text===input.value?saved:{past:[],future:[],current:snapshot()}
   chatEdits.delete(id)
@@ -14,7 +14,7 @@ function installChatUndo(input,id){
   let before,composition,restoring=false,kind='',at=0
   function record(prev,type){
     const next=snapshot(),now=performance.now()
-    if(next.text===prev.text){history.current=next;return}
+    if(next.text===prev.text&&next.files.length===prev.files.length&&next.files.every((file,i)=>file===prev.files[i])){history.current=next;return}
     const continuous=['insertText','deleteContentBackward','deleteContentForward'].includes(type)
       &&prev.start===prev.end&&history.current.end===prev.end&&prev.text===history.current.text
       &&kind===type&&now-at<650
@@ -38,6 +38,8 @@ function installChatUndo(input,id){
     restoring=true
     try{
       input.value=next.text
+      chatFiles.set(id,next.files)
+      showChatFiles()
       select(next)
       history.current=next
       input.dispatchEvent(new Event('input',{bubbles:true}))

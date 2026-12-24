@@ -114,3 +114,31 @@
 .schedule-field input{width:100%}
 @media(hover:none){.thread-row .pin{position:static;opacity:1;pointer-events:auto}.thread-row:is(:hover,:focus-within) button:first-child>svg{visibility:visible}}
 @media(max-width:1060px){.compose-actions .send-group{gap:3px}.compose-actions #chatTarget{max-width:100px}}
+
+.thread-ref{color:var(--orange);max-width:240px;overflow:hidden;white-space:nowrap;display:inline-flex;vertical-align:middle;gap:5px;background:color-mix(in srgb,currentColor 9%,transparent);border-radius:7px;padding:3px 7px}
+.pending-file{position:relative;display:inline-flex;max-width:calc(100% - 12px);margin:6px 4px;align-items:center}
+.pending-file .file-pill{align-items:center;border-radius:9px;margin:0}
+#chatFiles{align-items:center;gap:3px;max-height:118px}
+#chatFiles:not(:empty){padding:3px 6px}
+#threadLinks{display:flex;gap:6px;overflow:auto}
+#threadLinks>span{display:flex;align-items:center;flex-shrink:0}
+#threadLinks .thread-ref{overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.context-memory{margin:10px 0;white-space:pre-wrap;max-height:150px;overflow:auto;overflow-wrap:anywhere}
+.context-memory summary{color:var(--orange);cursor:pointer}
+.pending-file>button:last-child{position:absolute;right:-7px;top:-7px;border-radius:50%;background:#43454b;color:#fff;padding:2px;opacity:0}
+.pending-file:hover>button,.pending-file:focus-within>button{opacity:1}
+.file-pill.thumb{padding:2px;height:auto}
+.thumb img{width:70px;height:56px;object-fit:cover;border-radius:7px}
+.picture-frame{overflow:auto;max-height:60vh;text-align:center}
+.picture-frame img:not(.full){max-width:100%;max-height:58vh}
+dialog:has(.picture-frame){width:min(86vw,1020px)}
+#memoryProject{width:180px}
+#projectLabel[hidden]{display:none}
+
+.goal{margin-bottom:10px;padding:4px 18px;overflow-wrap:anywhere}
+dialog:has(.browse-pane){width:min(80vw,900px)}
+.browse-pane,#pythonOutput{max-height:52vh;overflow:auto;margin-top:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.browse-pane img{max-width:100%}
+.browse-row{width:100%;gap:12px;justify-content:flex-start;padding:9px}
+#fileFilter{margin-top:12px}
+#goalText,#pythonCode,#memoryText{width:100%;resize:vertical}

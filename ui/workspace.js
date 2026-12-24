@@ -1,5 +1,5 @@
 'use strict'
-let settingsTab='general',threadId='',workspace={},moving=false,chatJob=null,chatSearch=''
+let settingsTab='general',threadId='',workspace={},moving=false,chatSearch=''
 const draftsByThread=new Map()
 const accents={orange:['橙','#e85a27'],blue:['蓝','#3377df'],green:['绿','#16806c'],violet:['紫','#815ad6']}
 const darkQuery=matchMedia('(prefers-color-scheme: dark)')
@@ -27,9 +27,10 @@ function item(title,detail,control){
 }
 function settingsView(){
   const theme=state.theme
-  const tabs=[['general','外观与模型'],['profile','账户'],['disk','存储']]
+  const tabs=[['general','外观与模型'],['profile','账户'],['memory','记忆与偏好'],['disk','存储']]
   const head=heading('设置',btn('checkUpdate',icon('refresh-cw')+'检查更新','outline')+btn('nav',icon('history')+'更新日志 · v'+releases[0].version,'outline','releases'))+
     '<div class="settings-tabs">'+tabs.map(([id,t])=>btn('tab',t,id===settingsTab?'chosen':'',id)).join('')+'</div>'
+  if(settingsTab==='memory')return head+memoryView()
   if(settingsTab==='profile'){
     return head+'<section class="card settings-card">'+cardTitle('本机账户')+
     item(esc(sessionInfo.name||'未设置登录'),sessionInfo.name?'当前账户 · '+(sessionInfo.owner?'主账户':'独立工作区'):'创建首个账户后，保留现有的记录与插件。',btn('account',sessionInfo.name?'管理账户':'创建账户','outline'))+
@@ -104,7 +105,7 @@ function providerId(){return JSON.stringify([engine.mode,engine.base,engine.mode
 function chatView(){
   const {threads,active,turns}=workspace
   const current=active?.id||''
-  const waiting=chatJob?.id===current
+  const waiting=activeChat()?.id===current
   const ready=engine.mode!=='rules'
   return `<div class="chat-head">${heading('AI 对话',modelChooser())}</div>
   <div class="chat-layout">
@@ -114,19 +115,19 @@ function chatView(){
       <div class="thread-list">${threadRows(threads,current)}</div><p class="sub no-threads" hidden>没有匹配的对话</p>
     </div>
     <section class="conversation card">
-    <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
-    <div class="messages">${(waiting&&chatJob.before?turns.filter(t=>t.num<chatJob.before):turns).map(turnMarkup).join('')}
-    ${waiting?'<div class="question">'+esc(chatJob.question)+'</div><div class="turn-actions pending-time">'+messageTime(chatJob.sentAt,'发送')+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(chatJob.partial)+'</div></div>':''}
+    <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${actionIcon('extraMemory','brain','记忆与偏好')}${active?actionIcon('extraCopyThread','link','复制会话链接',current):''}${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
+    <div class="messages">${(waiting&&activeChat().before?turns.filter(t=>t.num<activeChat().before):turns).map(turnMarkup).join('')}
+    ${waiting?'<div class="question">'+esc(activeChat().question)+'</div><div class="turn-actions pending-time">'+messageTime(activeChat().sentAt,'发送')+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(activeChat().partial)+'</div></div>':''}
     ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可以问工作进展，也可以拖入文档、图片或视频。':'连接本地模型或云端 API，开始第一段对话。'}</p>
     <div class="flex">${ready?btn('suggest','今天做了什么？','outline','today')+btn('suggest','拆解任务','outline','plan')+btn('suggest','添加工具','outline','tool'):btn('modelSettings',icon('settings-2')+'配置模型','outline')}</div></div>`:''}
     </div>
     <div id="chatQueue" aria-label="消息队列">${queueMarkup(current)}</div>
     <div class="composer">
       ${differentHost(active,turns)?'<p class="message">服务地址已更换，本次不会转发原服务的上下文。</p>':''}
-      <div id="chatFiles"></div>
+      <div id="threadLinks"></div><div id="chatFiles"></div>
       ${chatEditor(current,composerBusy())}
       ${chatControls()}
-      <p class="sub attachment-help"><button id="draftStatus" data-do="retryDraft" ${!chatJob&&unsavedDrafts.has(current)?'':'disabled'}>${draftLabel(current)}</button> 支持粘贴图片和文件 · 未发送的附件仅本次保留</p>
+      <p class="sub attachment-help"><button id="draftStatus" data-do="retryDraft" ${!activeChat()&&unsavedDrafts.has(current)?'':'disabled'}>${draftLabel(current)}</button> 支持粘贴图片和文件 · 排队附件加密保存，草稿附件仅本次保留</p>
     </div></section>
   </div>`
 }
@@ -141,8 +142,10 @@ function syncChatScroll(){
   filterThreads()
 }
 window.daylog.onDelta(({token,text})=>{
-  if(chatJob?.token!==token)return
-  chatJob.partial+=text
+  const job=[...chatJobs.values()].find(r=>r.token===token)
+  if(!job)return
+  job.partial+=text
+  if(job.id!==threadId||view!=='chat'||$('#chatInput')?.dataset.thread!==job.id)return
   const out=$('#streamText')
   if(!out)return
   const box=$('.messages'),stick=box.scrollHeight-box.scrollTop-box.clientHeight<80
@@ -194,8 +197,8 @@ async function workspaceAction(a,v){
       return
     }
     case 'installUpdate':{
-      if(chatQueues.size)return notify('请先在 AI 对话中处理排队消息')
-      if(chatJob||modelJob||moving||saving||voiceSession)return notify('请先完成正在进行的操作')
+      if(queueBusy())return notify('请先等待队列保存完成或处理保存失败的消息')
+      if(chatJobs.size||modelJob||moving||saving||voiceSession)return notify('请先完成正在进行的操作')
       if(jobDraft.trim()||submitting||identifying)return notify('请先处理任务中心的草稿')
       if(unsavedDrafts.size){
         const id=unsavedDrafts.values().next().value
@@ -222,7 +225,7 @@ async function workspaceAction(a,v){
       return
     }
     case 'composeTool':
-      if(chatJob)return notify('请等待本次对话结束')
+      if(activeChat())return notify('请等待本次对话结束')
       if(engine.mode==='rules')return modelSettings()
       if(draftsByThread.get('')||chatFiles.get('')?.length||await call('chatDraftRead',{id:''}))return notify('请先处理新对话中的草稿和附件')
       threadId='';chatTarget='auto'
@@ -253,12 +256,12 @@ async function workspaceAction(a,v){
     case 'stopChat':return stopChat()
     case 'copyReply':return act('copy',workspace.turns.find(t=>String(t.num)===v).answer)
     case 'renameChat':
-      if(chatJob)return notify('请先停止当前回复')
+      if(activeChat())return notify('请先停止当前回复')
       return dialog('重命名对话','<input id="threadTitle" maxlength="80" value="'+esc(workspace.active.title)+'">',btn('saveChatName','保存','primary'))
     case 'saveChatName':await call('chatRename',{id:threadId,title:$('#threadTitle').value});modal.close();break
     case 'deleteChat':
-      if(pendingChats().length)return notify('请先处理此对话中的排队消息')
-      if(chatJob)return notify('请先停止当前回复')
+      if(queueBusy()||pendingChats().length)return notify('请先处理此对话中的排队消息')
+      if(activeChat())return notify('请先停止当前回复')
       return reviewRemoval('chatDelete',threadId)
     default:return chatAction(a,v)
   }

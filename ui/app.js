@@ -150,7 +150,7 @@ async function render(focus=false,scroll,keepComposer=false){
     sourceCounts=counts
   }
   if(['settings','chat','center'].includes(view)){
-    const extra=await workspaceData(view)
+    const [extra]=await Promise.all([workspaceData(view),view==='chat'&&loadMarkdown()])
     if(n!==seq)return
     if(view==='chat'&&!extra.active)threadId=''
     workspace=extra
@@ -194,10 +194,14 @@ function startupDialog(items){
   dialog('开机自启',`<p class="muted">当前 Windows 用户登录时运行。只管理通过拾光添加的程序。</p>${items.map(a=>`<div class="line"><div class="grow"><p class="prose">${esc(a.target)}</p>${a.exists?'':'<span class="danger">文件已失效</span>'}</div>${btn('removeAuto','移除','outline',a.target)}</div>`).join('')||empty('尚未添加启动应用')}`,btn('addAuto',icon('plus')+'选择应用','primary'))
 }
 async function act(a,v){
+  if(a.startsWith('extra')){
+    if(voiceSession)voiceSession.cancel()
+    return extraAction(a,v)
+  }
   if(a.startsWith('queue'))return queueAction(a,v)
-  if(chatQueues.size&&['logout','register','moveData','editProfile'].includes(a))return notify('请先处理 AI 对话中的排队消息')
+  if(queueBusy()&&['logout','register','moveData','editProfile'].includes(a))return notify('请先处理 AI 对话中的排队消息')
   if(voiceSession&&['logout','register','note','modelSettings','account','nav','newChat','selectThread','jobFromChat'].includes(a))voiceSession.cancel()
-  if(chatJob&&['logout','register','account','moveData','editProfile'].includes(a))return notify('请先停止对话生成或等待回复完成')
+  if(chatJobs.size&&['logout','register','account','moveData','editProfile'].includes(a))return notify('请先停止对话生成或等待回复完成')
   switch(a){
     case 'min':case 'max':case 'close':return call(a)
     case 'back':case 'forward':return navigate(a)
