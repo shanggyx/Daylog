@@ -140,12 +140,14 @@ function engineTab(mode){
     <label>模型名<div class="flex"><input id="modelId" list="modelNames" placeholder="${local?'选择本机已下载的模型':'服务商提供的模型 ID'}" value="${esc(prev.model)}">
     ${local?btn('listModels','读取模型','outline'):''}</div></label>
     <datalist id="modelNames"></datalist>
+    <label class="audio-option"><input type="checkbox" id="modelAudio" ${prev.audio?'checked':''}> 支持音频输入 <small>仅适用于支持 input_audio 的模型，附件仍需单独选择</small></label>
     ${local?'':'<label>API Key<input id="secret" type="password" autocomplete="off" placeholder="'+(prev.hasKey?'已保存，地址未改时留空沿用':'输入密钥，仅加密保存在本机')+'"></label>'}
     <p class="sub">${local?'先按指南启动 '+btn("modelGuide","Ollama","guide","ollama")+' 或 '+btn("modelGuide","LM Studio","guide","studio")+'，加载本机模型后点击「读取模型」。默认端口分别为 11434 和 1234。':'请确认服务商可信。生成时会发送所选时段的代表记录与随手记文字，可能产生费用。密钥由系统加密保存。'} 测试只发送固定问候。填写不同模型名或地址可新增配置，保存相同模型可更新密钥。</p>`
+  for(const field of [$('#apiBase'),$('#modelId')])if(field)field.oninput=()=>{$('#modelAudio').checked=false}
   draw()
 }
 function formValues(){
-  return {mode:$('#modelForm').dataset.mode,base:$('#apiBase')?.value,model:$('#modelId')?.value,key:$('#secret')?.value}
+  return {mode:$('#modelForm').dataset.mode,base:$('#apiBase')?.value,model:$('#modelId')?.value,key:$('#secret')?.value,audio:$('#modelAudio')?.checked===true}
 }
 async function generateSummary(auto=false){
   if(modelJob||view!=='home'||!data.report.count||engine.mode==='rules')return

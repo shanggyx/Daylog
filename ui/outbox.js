@@ -33,7 +33,7 @@ function persistItem(id,item,rank){
           await call('mediaChunk',{id:uid,chunk})
         }
       }
-      item.stored=await call('queuePut',{key,id,provider,question,target,when,originalTime,rank,ids})
+      item.stored=await call('queuePut',{key,id,provider,question,target,when,originalTime,rank,ids,sounds:item.sounds})
     }catch(e){
       if(ids.length)await call('mediaAbort',ids).catch(()=>{})
       throw e
@@ -56,7 +56,7 @@ async function readSavedFile(file,job){
   for(let pos=0;pos<file.size;pos+=2097152){
     checkJob(job)
     parts.push(new Blob([await call('fileChunk',{id:file.id,offset:pos})]))
-    if(!/^(video|image)\//.test(file.type||file.mime)&&!/[.](zip|docx|xlsx|pptx|pdf|mp4|mov|mkv|avi|webm|jpg|png|jpeg|gif|bmp|webp)$/i.test(file.name))break
+    if(!/^(video|image|audio)\//.test(file.type||file.mime)&&!/[.](wav|aac|m4a|mp3|flac|ogg|opus|weba|zip|docx|xlsx|pptx|pdf|mp4|mov|mkv|avi|webm|jpg|png|jpeg|gif|bmp|webp)$/i.test(file.name))break
   }
   return new File(parts,file.name,{type:file.type||file.mime})
 }

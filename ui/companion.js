@@ -74,7 +74,7 @@ function fileChip(file,index){
   const open=src?btn('extraPicture','<img loading="lazy" alt="'+esc(file.name)+'" src="'+esc(src)+'">','file-pill thumb',draft?'#'+index:file.id):
     draft?'<span class="file-pill">'+icon('paperclip')+'<span class="clip">'+esc(file.name)+'</span><small>'+sizeText(file.size)+'</small></span>':
       btn('saveAttachment',icon('download')+'<span class="clip">'+esc(file.name)+'</span>','file-pill',file.id)
-  return draft?'<span class="pending-file">'+open+'<button title="移除附件" data-do="detach" data-val="'+index+'">'+icon('x')+'</button></span>':open
+  return draft?'<span class="pending-file" data-index="'+index+'">'+open+soundPicker(file,index)+'<button title="移除附件" data-do="detach" data-val="'+index+'">'+icon('x')+'</button></span>':open
 }
 function setAttachments(list){
   const input=$('#chatInput')
@@ -83,6 +83,26 @@ function setAttachments(list){
   showChatFiles()
 }
 document.addEventListener('keydown',e=>{
+  if(['Backspace','Delete'].includes(e.key)&&!e.isComposing&&e.keyCode!==229&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!modal.open&&!composerBusy()){
+    const input=e.target
+    if(input.id==='chatInput'){
+      const a=input.selectionStart,b=input.selectionEnd
+      const selected=[...input.value.matchAll(threadURL)].filter(m=>a===b?
+        (e.key==='Backspace'?a>m.index&&a<=m.index+m[0].length:a>=m.index&&a<m.index+m[0].length):
+        b>m.index&&a<m.index+m[0].length)
+      if(selected.length){
+        e.preventDefault()
+        const last=selected.at(-1)
+        changeChatText(input,()=>input.setRangeText('',Math.min(a,selected[0].index),Math.max(b,last.index+last[0].length),'end'))
+        return
+      }
+    }else if(input.closest?.('.pending-file button')){
+      e.preventDefault()
+      setAttachments(attached().filter((_,i)=>i!==Number(input.closest('.pending-file').dataset.index)))
+      $('#chatInput')?.focus()
+      return
+    }
+  }
   if(e.key!=='Backspace'||e.isComposing||e.keyCode===229||e.repeat||e.ctrlKey||e.altKey||e.shiftKey||modal.open||e.target.id!=='chatInput'||e.target.value||!attached().length||composerBusy())return
   e.preventDefault()
   setAttachments(attached().slice(0,-1))
@@ -90,6 +110,11 @@ document.addEventListener('keydown',e=>{
 async function extraAction(a,v=''){
   const record=state.memory.entries.find(x=>x.id===v)
   switch(a){
+    case 'extraRootPath':{
+      const root=state.sources[v]?.path
+      if(root){await call('copy',root);notify('已复制目录路径')}
+      return
+    }
     case 'extraCopyThread':await call('copy','daylog://chat/'+v);return notify('会话链接已复制，仅在当前账户内跳转')
     case 'extraUnlink':{
       const input=$('#chatInput')
@@ -201,7 +226,7 @@ async function previewInfo(info){
   browseInfo=info
   const parent=info.name.split('/').slice(0,-1).join('/')
   dialog('只读预览','<div class="flex">'+(info.name?btn('extraRead',icon('arrow-left'),'outline',parent):'')+
-    '<span class="grow clip" title="'+esc(info.p)+'">'+esc(info.p)+'</span>'+btn('extraPath','复制路径','outline')+'</div>'+
+    '<span class="grow clip" title="'+esc(info.p)+'">'+esc(info.p)+'</span>'+(info.name?btn('extraRelative','相对路径','outline'):'')+btn('extraPath','复制路径','outline')+'</div>'+
     (info.items?'<input id="fileFilter" placeholder="筛选当前目录 · '+info.total+' 项'+(info.total>1000?'，仅列前 1000 项':'')+'">':'')+
     '<div class="browse-pane formatted"></div>'+(info.partial?'<small>只显示前 256 KB</small>':''))
   const box=$('.browse-pane')
@@ -231,6 +256,7 @@ async function workAction(a,v){
       if(info===browseInfo&&modal.open)return previewInfo(next)
       return
     }
+    case 'extraRelative':await call('copy',browseInfo.name.replaceAll('/','\\'));return notify('已复制相对预览根目录的路径')
     case 'extraPath':await call('copy',browseInfo.p);return notify('路径已复制')
     case 'extraDocker':return dialog('临时 Python · Docker','<p class="sub">需要本机 Docker Desktop 和已下载的 python:3.12-alpine 镜像。不联网、不挂载文件夹，128 MB 内存，最多 15 秒。请先核对代码。</p><textarea id="pythonCode" rows="8" maxlength="16000">'+esc(v||'print(sum(range(101)))')+'</textarea><pre id="pythonOutput"></pre>',btn('extraRun','在临时容器运行','primary'))
     case 'extraRun':{

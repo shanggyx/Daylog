@@ -89,6 +89,7 @@ function center(){
   const directories=Object.fromEntries(['desktop','downloads','documents','pictures','videos'].map(k=>[k,app.getPath(k)]))
   const desktop=new Desktop({
     directories,
+    connected:()=>smoke?[]:request('desktopRoots'),
     blocked:[app.getPath('userData'),accounts.root],
     roots:()=>{
       if(smoke)return [[path.resolve('.smoke/local-fixture')]]
@@ -410,7 +411,7 @@ async function handle(action,arg,generation) {
       return
     case 'discardEmpty':case 'memoryChange':case 'chatStart':case 'queueList':case 'queuePut':case 'queueDrop':case 'fileChunk':
     case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
-    case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
+    case 'panelWidths':case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
     case 'suggestMemory':case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'localModels':case 'modelTest':case 'cancelModel':
       return models.run(action,arg)
     case 'mediaBegin':case 'mediaChunk':case 'mediaAbort':case 'omit':case 'includeSource':
@@ -531,7 +532,19 @@ app.whenReady().then(async()=>{
     const permitted=wc===win?.webContents&&perm==='media'&&detail.mediaTypes?.length===1&&detail.mediaTypes[0]==='audio'&&Date.now()<allowAudioUntil
     cb(!!permitted)
   })
-  win=new BrowserWindow({width:1240,height:840,minWidth:965,minHeight:710,frame:false,show:false,backgroundColor:'#fafaf9',icon:path.join(__dirname,'ui/icon.png'),webPreferences:{offscreen:smoke,preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
+  const appIcon=path.join(__dirname,process.platform==='win32'?'ui/daylog.ico':'ui/icon.png')
+  win=new BrowserWindow({width:1240,height:840,minWidth:965,minHeight:710,frame:false,show:false,backgroundColor:'#fafaf9',icon:appIcon,webPreferences:{offscreen:smoke,preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
+  if(process.platform==='win32'){
+    // Also set the shell identity for frameless windows and patch relaunches.
+    const iconPath=installed?path.join(path.dirname(process.execPath),'Daylog.ico'):appIcon
+    win.setAppDetails({appId:'local.daylog.manager',appIconPath:iconPath,appIconIndex:0,
+      ...(app.isPackaged?{relaunchCommand:'"'+process.execPath+'"',relaunchDisplayName:'拾光 Daylog'}:{})})
+    win.setIcon(appIcon)
+    if(installed&&!smoke)win.once('show',()=>setImmediate(()=>{
+      const programs=path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs')
+      require('./lib/branding.cjs').brandShortcuts(shell,[programs,app.getPath('desktop')],process.execPath)
+    }))
+  }
   win.setMenu(null)
   win.webContents.on('will-prevent-unload',event=>{
     if(smoke||relaunching||dialog.showMessageBoxSync(win,{

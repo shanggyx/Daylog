@@ -145,6 +145,7 @@ async function render(focus=false,scroll,keepComposer=false){
   if(state&&st.demo!==state.demo)resetRoutes()
   state=st
   applyTheme(st.theme)
+  applyPanels(st.panelWidths)
   if(view==='plugins'){
     const counts=await call('sourceCounts')
     if(n!==seq)return

@@ -39,6 +39,20 @@ function referenceMenu(){
   if(!groups.some(([,opts])=>opts.some(([id])=>id===chatTarget)))chatTarget='auto'
   return '<select id="chatTarget" aria-label="调用历史和插件" title="自动识别工作回顾，或指定要调用的插件">'+groups.map(([label,opts])=>'<optgroup label="'+label+'">'+opts.map(([id,name])=>'<option value="'+esc(id)+'" '+(id===chatTarget?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>'
 }
+function chatDocument(){
+  return !activeChat()&&!pendingChats().length&&!attached().length&&chatTarget==='auto'&&localDocument($('#chatInput')?.value||'')
+}
+function paintLocalAction(){
+  const button=$('.send-group .primary')
+  if(!button)return
+  const local=chatDocument()
+  if(local===button.classList.contains('local-launch'))return
+  button.classList.toggle('local-launch',local)
+  button.dataset.do=local||engine.mode!=='rules'?'sendChat':'modelSettings'
+  button.innerHTML=local?icon('folder-open')+'本机处理':engine.mode==='rules'?'配置模型':sendLabel()
+  button.title=local?'不调用模型，转至任务中心查找或打开文档':''
+  draw()
+}
 function chatControls(){
   return '<div class="flex compose-actions"><input type="file" multiple hidden id="chatPicker">'+btn('toggleMD','MD','tiny md-toggle')+actionIcon('attach','paperclip','添加附件或粘贴图片')+referenceMenu()+btn('voice',icon('mic')+'语音','tiny','chat')+btn('jobFromChat',icon('workflow')+(profilesCache.some(p=>p.mode==='cloud'&&modelKey(p)===intentKey())?'委派 · 云端分流':'自动委派'),'tiny')+
   '<div class="send-group">'+(activeChat()?actionIcon('stopChat','square','停止生成并暂停队列'):'')+
@@ -102,5 +116,5 @@ async function featureAction(a,v){
 }
 document.addEventListener('change',e=>{
   if(e.target.id==='chatModel')changeProfile(e.target.value).catch(err=>{e.target.value=engine.mode==='rules'?'':modelKey(engine);fail(err)})
-  if(e.target.id==='chatTarget')chatTarget=e.target.value
+  if(e.target.id==='chatTarget'){chatTarget=e.target.value;paintLocalAction()}
 })

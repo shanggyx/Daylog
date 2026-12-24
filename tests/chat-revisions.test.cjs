@@ -144,12 +144,15 @@ test('encrypted scheduled message survives restart and transfers files exactly o
   chats.media.append({id:uid,chunk:bytes.subarray(0,2097152)})
   chats.media.append({id:uid,chunk:bytes.subarray(2097152)})
   const row={key,id,provider,question:'pending-plaintext',when:123456,rank:2,target:'off'}
-  chats.outbox.put({...row,ids:[uid]})
+  assert.throws(()=>chats.outbox.put({...row,ids:[uid],sounds:['text','audio']}),/附件声音/)
+  chats.outbox.put({...row,ids:[uid],sounds:['text']})
+  chats.outbox.put({...row,sounds:['audio']})
   assert.throws(()=>chats.remove(id),/排队/)
   assert.ok(!fs.readFileSync(file).includes('pending-plaintext'))
   assert.ok(!fs.readFileSync(location(file,uid)).includes(bytes.subarray(0,300)))
   const c=open()
   assert.equal(c.outbox.list()[0].when,123456)
+  assert.deepEqual(c.outbox.list()[0].sounds,['text'])
   assert.deepEqual(c.outbox.chunk({id:uid,offset:2097152}),bytes.subarray(2097152))
   const reply={...turn,id,queueKey:key,question:row.question}
   assert.throws(()=>c.commit({...reply,question:'changed'}))

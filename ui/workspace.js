@@ -114,11 +114,12 @@ function chatView(){
       <input type="search" id="threadSearch" placeholder="搜索对话" value="${esc(chatSearch)}">
       <div class="thread-list">${threadRows(threads,current)}</div><p class="sub no-threads" hidden>没有匹配的对话</p>
     </div>
+    <div class="splitter" data-panel="threads" aria-valuemin="164" aria-valuemax="420" aria-valuenow="${panelSizes.threads||Math.round(Math.max(165,Math.min(258,innerWidth*.17)))}" role="separator" aria-label="会话栏宽度" aria-orientation="vertical" tabindex="0" title="拖动调整宽度，双击恢复"></div>
     <section class="conversation card">
     <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${actionIcon('extraMemory','brain','记忆与偏好')}${active?actionIcon('extraCopyThread','link','复制会话链接',current):''}${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
     <div class="messages">${(waiting&&activeChat().before?turns.filter(t=>t.num<activeChat().before):turns).map(turnMarkup).join('')}
     ${waiting?'<div class="question">'+esc(activeChat().question)+'</div><div class="turn-actions pending-time">'+messageTime(activeChat().sentAt,'发送')+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(activeChat().partial)+'</div></div>':''}
-    ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可以问工作进展，也可以拖入文档、图片或视频。':'连接本地模型或云端 API，开始第一段对话。'}</p>
+    ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可以问工作进展，也可以拖入文档、图片、音频或视频。':'连接本地模型或云端 API，开始第一段对话。'}</p>
     <div class="flex">${ready?btn('suggest','今天做了什么？','outline','today')+btn('suggest','拆解任务','outline','plan')+btn('suggest','添加工具','outline','tool'):btn('modelSettings',icon('settings-2')+'配置模型','outline')}</div></div>`:''}
     </div>
     <div id="chatQueue" aria-label="消息队列">${queueMarkup(current)}</div>
@@ -127,7 +128,7 @@ function chatView(){
       <div id="threadLinks"></div><div id="chatFiles"></div>
       ${chatEditor(current,composerBusy())}
       ${chatControls()}
-      <p class="sub attachment-help"><button id="draftStatus" data-do="retryDraft" ${!activeChat()&&unsavedDrafts.has(current)?'':'disabled'}>${draftLabel(current)}</button> 支持粘贴图片和文件 · 排队附件加密保存，草稿附件仅本次保留</p>
+      <p class="sub attachment-help"><button id="draftStatus" data-do="retryDraft" ${!activeChat()&&unsavedDrafts.has(current)?'':'disabled'}>${draftLabel(current)}</button> 每条最多 9 个附件 · 排队附件加密保存，草稿附件仅本次保留</p>
     </div></section>
   </div>`
 }
@@ -157,6 +158,7 @@ document.addEventListener('input',e=>{
   if(e.target.id==='chatInput'&&e.target.dataset.thread===threadId&&view==='chat'&&!composerBusy()){
     saveChatDraft(threadId,e.target.value)
     showCommands(e.target.value)
+    paintLocalAction()
     clearTimeout(previewTimer)
     if(mdOpen)previewTimer=setTimeout(updateEditor,110)
   }

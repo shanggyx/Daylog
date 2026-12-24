@@ -121,4 +121,11 @@ function simpleIntent(text){
   if(plan.kind!=='files'||plan.names.length>1||plan.type!=='any')return plan
   return /^(?:[a-z]:[\\/]|[\w.-]+$)|\.[\w-]{1,12}$/i.test(names[0])||/["“「《]/.test(text)?plan:null
 }
-if(typeof module!=='undefined')module.exports={desktopIntent,simpleIntent,appCatalog,appKey,mentionedApps,shortcutCatalog,conflictsWithLaunch}
+// Only standalone, explicit requests for documents are eligible inside chat.
+function localDocument(text){
+  text=text.trim()
+  if(!/^(?:请|帮我|麻烦|请帮我|能否|给我|直接)*\s*(?:打开|查找|找到|搜索|open\b|find\b)/i.test(text)||conflictsWithLaunch(text))return false
+  const plan=simpleIntent(text)
+  return plan?.kind==='files'&&plan.type!=='folder'&&plan.names.length>0&&plan.names.every(n=>/\.(?:pdf|docx|xlsx|pptx|md|txt|csv|png|jpe?g|mp4|wav|mp3)$/i.test(n)&&!/[，,;；。]|然后|并且|总结|分析|删除|修改|执行|发送|下载/.test(n))
+}
+if(typeof module!=='undefined')module.exports={localDocument,desktopIntent,simpleIntent,appCatalog,appKey,mentionedApps,shortcutCatalog,conflictsWithLaunch}

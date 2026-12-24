@@ -24,6 +24,21 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     fs.writeFileSync(path.join(dir,name+'.png'),img.toPNG())
     assert.ok(!img.isEmpty())
   }
+  if(process.platform==='win32'){
+    const shell=require('electron').shell
+    const {brandShortcuts,appId}=require('../lib/branding.cjs')
+    const tmp=fs.mkdtempSync(path.join(dir,'icons-'))
+    const shortcut=path.join(tmp,'拾光 Daylog.lnk'),exe=path.join(tmp,'Daylog.exe')
+    const icon=path.join(tmp,'Daylog.ico')
+    fs.copyFileSync(path.resolve('ui/daylog.ico'),icon)
+    assert.ok(shell.writeShortcutLink(shortcut,'create',{target:exe,appUserModelId:appId,description:'icon test'}))
+    brandShortcuts(shell,[tmp],exe)
+    const check=shell.readShortcutLink(shortcut)
+    assert.equal(check.icon,icon)
+    assert.equal(check.description,'icon test')
+    assert.equal(check.appUserModelId,appId)
+    assert.equal(check.target,exe)
+  }
   const submit=async(name,password)=>{
     await js('(()=>{const form=document.querySelector("#credentials");form.elements.name.value='+JSON.stringify(name)+';form.elements.password.value='+JSON.stringify(password)+';if(form.elements.repeat)form.elements.repeat.value='+JSON.stringify(password)+';form.requestSubmit()})()')
   }
@@ -163,6 +178,8 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   // Exercise attachment IPC with a real PNG and a short canvas recording.
   await click('note')
   await js('document.querySelector("#title").value="视频与照片"')
+  const speechInput=path.join(dir,'voice-test.wav')
+  if(process.env.DAYLOG_VOICE_TEST==='1'&&fs.existsSync(speechInput))await js('window.testVoice=Uint8Array.fromBase64('+JSON.stringify(fs.readFileSync(speechInput).toString('base64'))+')')
   await js(`(async()=>{
     const canvas=document.createElement('canvas')
     canvas.width=320;canvas.height=160
@@ -170,17 +187,30 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     ctx.fillStyle='#f9e1d1';ctx.fillRect(0,0,320,160)
     ctx.fillStyle='#ea5e24';ctx.font='32px sans-serif';ctx.fillText('Daylog',38,84)
     const img=await new Promise(ok=>canvas.toBlob(ok))
-    const stream=canvas.captureStream(10)
-    const rec=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8'})
-    const output=new Promise(ok=>rec.ondataavailable=e=>ok(e.data))
-    rec.start()
-    for(let i=0;i<6;i++){
-      ctx.fillRect(40,94,20+i*25,4)
-      await new Promise(ok=>setTimeout(ok,100))
+    const media=await import('./mediabunny.min.mjs')
+    const target=new media.BufferTarget()
+    const out=new media.Output({target,format:new media.WebMOutputFormat()})
+    const frames=new media.CanvasSource(canvas,{codec:'vp8',bitrate:180000})
+    out.addVideoTrack(frames)
+    const sound=window.testVoice&&new media.AudioBufferSource({codec:'opus',bitrate:48000})
+    if(sound)out.addAudioTrack(sound)
+    await out.start()
+    const addSound=async()=>{
+      if(!sound)return
+      const ctx=new OfflineAudioContext(1,1,48000)
+      await sound.add(await ctx.decodeAudioData(window.testVoice.slice().buffer))
+      sound.close()
     }
-    rec.stop()
-    const video=await output
-    stream.getTracks().forEach(t=>t.stop())
+    const addFrames=async()=>{
+      for(let i=0;i<6;i++){
+        ctx.fillRect(40,94,20+i*25,4)
+        await frames.add(i/10,0.1)
+      }
+      frames.close()
+    }
+    await Promise.all([addFrames(),addSound()])
+    await out.finalize()
+    const video=target.buffer
     window.fixtureFiles=[new File([img],'daylog.png',{type:'image/png'}),new File([video],'clip.webm',{type:'video/webm'}),new File(['普通文件测试'],'说明.md',{type:'text/markdown'})];addFiles(window.fixtureFiles)
   })()`)
   await until('document.querySelectorAll("#drafts figure").length===3')
@@ -310,30 +340,56 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await until('document.querySelector(".conversation-bar h3")?.textContent==="今日安排"')
     await capture('chat')
     await click('modelSettings')
-    await js('document.querySelector("#modelId").value="vision-test"')
+    await js('document.querySelector("#modelId").value="vision-test";$("#modelAudio").checked=true')
     await click('saveModel')
     await until('document.querySelector("#chatModel")?.options.length===2 && !document.querySelector("dialog").open')
     await js('(()=>{const s=document.querySelector("#chatModel");s.selectedIndex=1;s.dispatchEvent(new Event("change",{bubbles:true}))})()')
     await until('engine.model==="test-local" && document.querySelector("#chatModel").value.includes("test-local")')
     await js('(()=>{const s=document.querySelector("#chatModel");s.selectedIndex=0;s.dispatchEvent(new Event("change",{bubbles:true}))})()')
     await until('engine.model==="vision-test" && document.querySelector("#chatModel").value.includes("vision-test")')
+    const testSound=path.join(dir,'voice-test.wav')
+    const audioTest=process.env.DAYLOG_VOICE_TEST==='1'&&fs.existsSync(testSound)
+    assert.equal(await js('engine.audio'),true)
+    assert.ok(await js('!videoAttachment(new File([],"record.m4a",{type:"video/mp4"})) && !videoAttachment(new File([],"record.weba",{type:"video/webm"}))'))
+    await js('$(".splitter[data-panel=threads]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))')
+    assert.ok((await request('state')).panelWidths.threads>164)
+    await js('$(".splitter[data-panel=threads]").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))')
+    if(audioTest)await js('fixtureFiles.push(new File([Uint8Array.fromBase64('+JSON.stringify(fs.readFileSync(testSound).toString('base64'))+')],"演示.wav",{type:"audio/wav"}))')
     await js('(()=>{const bin=Uint8Array.from(atob('+JSON.stringify(samplePdf.toString('base64'))+'),c=>c.charCodeAt(0));window.fixtureFiles.push(new File([bin],"preview.pdf",{type:"application/pdf"}))})()')
     await js(`(()=>{
       const xml='<w:document xmlns:w="urn:word"><w:p><w:t>Office文档测试</w:t></w:p></w:document>'
       fixtureFiles.push(new File([fflate.zipSync({'word/document.xml':fflate.strToU8(xml)})],'记录.docx'))
       fixtureFiles.push(new File([fflate.zipSync({'src/example.ts':fflate.strToU8('const zipExample = 4301'),'notes.txt':fflate.strToU8('压缩包样本')})],'资料.zip',{type:'application/zip'}))
+      while(fixtureFiles.length<10)fixtureFiles.push(new File(["附加文档"+fixtureFiles.length],"笔记"+fixtureFiles.length+".txt"))
       attach(fixtureFiles)
+      const audio=document.querySelector('.pending-file select option[value="text"]:checked')?.parentElement
+      if(audio){audio.value="audio";audio.dispatchEvent(new Event("change",{bubbles:true}))}
       document.querySelector('#chatInput').value='对比这些附件'
     })()`)
+    assert.equal(await js('attached().length'),9)
+    assert.equal(await js('$(".sound-picker").value'),'')
+    await js('$("#toast").textContent=""')
+    if(audioTest){
+      const video=await js('extract(fixtureFiles[1],{files:fixtureFiles,sounds:["audio"]},"audio").then(x=>[x.images.length,x.audio.startsWith("UklGR"),x.text])')
+      assert.ok(video[0]>0&&video[1]&&video[2].includes('音轨')&&!video[2].includes('不含音频'))
+      const local=await js('extract(fixtureFiles[3],{files:fixtureFiles,sounds:["text"]},"text").then(x=>[x.text,x.audio==null])')
+      assert.match(local[0],/明天继续测试/)
+      assert.ok(local[1])
+    }
     await capture('chat-files')
     await click('sendChat')
     await until('!activeChat() && !document.querySelector("#streamText")')
     assert.equal(await js('document.querySelectorAll(".answer").length'),3,await js('document.querySelector("#toast").textContent'))
     const vision=messages.at(-1),payload=vision.messages.at(-1).content
     assert.equal(vision.model,'vision-test')
+    if(audioTest){
+      const audio=payload.filter(p=>p.type==='input_audio')
+      assert.equal(audio.length,1)
+      assert.equal(Buffer.from(audio[0].input_audio.data,'base64').toString('ascii',8,12),'WAVE')
+    }
     assert.ok(payload.filter(x=>x.type==='image_url').length>=2)
     for(const phrase of ['普通文件测试','Office文档测试','PDF 共','秒处的画面','压缩包样本','zipExample = 4301'])assert.ok(JSON.stringify(payload).includes(phrase),phrase)
-    assert.equal(await js('document.querySelectorAll(".question .file-pill").length'),6)
+    assert.equal(await js('document.querySelectorAll(".question .file-pill").length'),9)
     await capture('chat-reply')
     await click('extraPicture')
     await until('$("#lightbox")?.naturalWidth>0')
@@ -504,7 +560,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       }
       for(const key of [' ','Enter']){
         await pressChatKey(key,key===' '?'Space':'Enter',key===' '?32:13)
-        await until('$(".timing-detail:popover-open")?.textContent.includes("总计")')
+        await until('$(".timing-detail:popover-open")?.textContent.includes("总耗时")')
         if(key===' ')await capture('chat-timing')
         assert.ok(await js('Math.abs($(".timing-detail:popover-open").getBoundingClientRect().left-$(".exchange:last-child .timing").getBoundingClientRect().right)<12'))
         await pressChatKey('Escape','Escape',27)
@@ -572,7 +628,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await click('stopChat')
     await until('!activeChat() && $("[data-do=queueResume]") && pendingChats().length===3')
     await click('queueResume')
-    await until('!activeChat() && pendingChats().some(t=>t.held==="发送失败")')
+    await until('!activeChat() && $("[data-do=queueResume]") && pendingChats().some(t=>t.held==="发送失败")')
     assert.equal(await js('pendingChats()[0].question'),'暂停后继续')
     await click('queueResume')
     await until('!activeChat() && workspace.turns.length===4 && pendingChats().length===2')
@@ -611,6 +667,10 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await click('newChat')
     await until('$(".chat-empty")')
     await typeChat('并行核对 daylog://chat/'+originalChat)
+    await until('$("#threadLinks .thread-ref")')
+    await js('$("#chatInput").dispatchEvent(new KeyboardEvent("keydown",{key:"Backspace",bubbles:true}))')
+    assert.equal(await js('$("#chatInput").value'),'并行核对 ')
+    await js('$("#chatInput").dispatchEvent(new KeyboardEvent("keydown",{key:"z",ctrlKey:true,bubbles:true}))')
     await until('$("#threadLinks .thread-ref")')
     await click('sendChat')
     await until('chatJobs.size===1 && !activeChat() && workspace.turns.length===1 && $(".question .thread-ref")')
@@ -883,7 +943,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   await until('document.querySelector("[data-do=selectThread]")')
   await click('selectThread')
   await until('document.querySelectorAll(".answer").length===4')
-  assert.equal(await js('document.querySelectorAll(".question .file-pill").length'),6)
+  assert.equal(await js('document.querySelectorAll(".question .file-pill").length'),9)
   await click('account')
   await click('logout')
   await waitReload('document.querySelector(".locked #credentials")')

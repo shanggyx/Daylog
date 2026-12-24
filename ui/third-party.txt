@@ -1,3 +1,7 @@
+Mediabunny 1.66.8 (unmodified browser bundle)
+Source: https://www.npmjs.com/package/mediabunny/v/1.66.8
+License: Mozilla Public License 2.0, see mediabunny-LICENSE.txt
+
 vendor/marked-LICENSE.md
 
 # License information

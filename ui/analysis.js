@@ -1,13 +1,33 @@
 'use strict'
 const chatFiles=new Map()
 const attached=(id=threadId)=>chatFiles.get(id)||[]
+const soundChoices=new WeakMap()
+const videoAttachment=f=>!(/\.(weba|m4a)$/i.test(f.name))&&(/\.(mp4|mov|webm|mkv|avi)$/i.test(f.name)||f.type?.startsWith('video/'))
+const audioAttachment=f=>/\.(wav|mp3|flac|ogg|m4a|aac|opus|weba)$/i.test(f.name)||f.type?.startsWith('audio/')
+function soundChoice(file){
+  return soundChoices.get(file)??(audioAttachment(file)&&!videoAttachment(file)?'text':'')
+}
+function soundPicker(file,index){
+  if(!audioAttachment(file)&&!videoAttachment(file))return ''
+  const choice=soundChoice(file)
+  const option=(id,label)=>'<option value="'+id+'" '+(choice===id?'selected':'')+'>'+label+'</option>'
+  return '<select class="sound-picker" aria-label="'+esc(file.name)+' 的声音处理" title="本机转写需 T3 语音模型，发送音轨需模型支持 input_audio">'+
+    (videoAttachment(file)?option('','仅画面'):'')+option('text','本机转写')+option('audio','发送音轨')+'</select>'
+}
+document.addEventListener('change',e=>{
+  if(!e.target.matches('.sound-picker'))return
+  const file=attached()[Number(e.target.closest('.pending-file').dataset.index)]
+  if(!file)return
+  soundChoices.set(file,e.target.value)
+  if(e.target.value==='audio'&&!engine.audio)notify('请先在「管理模型」中为支持声音的模型开启音频输入')
+})
 function attach(files){
   if(composerBusy()||modal.open||view!=='chat')return
   const list=[...attached()]
   for(const file of files){
-    if(list.length===6){notify('每条消息最多 6 个附件');break}
-    const movie=file.type.startsWith('video/')||/\.(mp4|mov|webm|mkv|avi)$/i.test(file.name)
-    if(!file.size||file.size>(movie?maxVideo:maxFile)){notify('请检查附件大小，文件与图片最多 500 MB，视频最多 1 GB');continue}
+    if(list.length>=9){notify('每条消息最多 9 个附件');break}
+    const movie=videoAttachment(file)
+    if(!file.size||file.size>(movie?maxVideo:maxFile)){notify('请检查附件大小，文件、图片与音频最多 500 MB，视频最多 1 GB');continue}
     list.push(file)
   }
   setAttachments(list)
@@ -17,6 +37,7 @@ function showChatFiles(){
   if(!box)return
   revokePictures()
   paintLinks()
+  paintLocalAction()
   box.innerHTML=attached().map((f,i)=>fileChip(f,i)).join('')
   if(box.childElementCount)draw()
 }
@@ -131,17 +152,26 @@ async function officeContent(file,job){
   }
   return text
 }
-async function extract(file,job){
+async function extract(file,job,sound=''){
   checkJob(job)
-  let text='',images=[]
-  if(/\.zip$/i.test(file.name)||['application/zip','application/x-zip-compressed'].includes(file.type)){
+  let text='',images=[],audio
+  if(sound){
+    const {analyzeSound}=await import('./sound.mjs')
+    const limit=Math.floor(180/job.sounds.filter(Boolean).length)
+    const track=await analyzeSound(file,sound,limit,()=>checkJob(job),pcm=>call('transcribe',pcm))
+    checkJob(job)
+    audio=track.audio;text=track.text
+  }
+  if(sound&&!videoAttachment(file)){
+    if(!text)throw Error('未读取到声音')
+  }else if(/\.zip$/i.test(file.name)||['application/zip','application/x-zip-compressed'].includes(file.type)){
     const result=await archives.analyze(file,job,t=>{const status=activeChat()===job&&$('#processing');if(status)status.textContent=t},extract)
     text=result.text;images=result.images
   }else if(/\.(pdf)$/i.test(file.name))text=await pdfContent(file,job)
   else if(/\.(docx|pptx|xlsx)$/i.test(file.name))text=await officeContent(file,job)
   else if(file.type.startsWith('video/')||/\.(mov|mp4|webm|mkv|avi)$/i.test(file.name)){
     const result=await sampleVideo(file,Math.min(8,Math.floor(18/job.files.length)),job)
-    images=result.images;text=result.text
+    images=result.images;text=sound?result.text.replace('，不含音频。','。')+'\n'+text:result.text
   }else if(file.type.startsWith('image/')||/\.(jpg|png|webp|jpeg|gif|bmp)$/i.test(file.name)){
     const img=await createImageBitmap(file)
     try{images.push(picture(img,img.width,img.height,1536))}finally{img.close()}
@@ -158,22 +188,24 @@ async function extract(file,job){
   }
   if(!text.trim())throw Error(file.name+' 没有可读取的内容')
   const cap=Math.min(16000,Math.floor(32000/job.files.length))
-  return {images,text:'附件 '+file.name.slice(0,220)+'\n'+text.slice(0,cap)+(text.length>cap?'\n[已截取前 '+cap+' 字]':'')}
+  return {images,audio,text:'附件 '+file.name.slice(0,220)+'\n'+text.slice(0,cap)+(text.length>cap?'\n[已截取前 '+cap+' 字]':'')}
 }
 async function prepareInputs(job){
   const inputs=[]
-  for(const file of job.stored||job.files){
+  if(job.sounds?.includes('audio')&&!profilesCache.some(p=>modelKey(p)===job.provider&&p.audio))throw Error('此模型未开启音频输入，请选择本机转写或在管理模型中开启')
+  for(const [index,file] of (job.stored||job.files).entries()){
+    const sound=job.sounds?.[index]||''
     checkJob(job)
     const progress=message=>{const status=activeChat()===job&&$('#processing');if(status)status.textContent=message}
     progress('正在读取 '+file.name)
     if(job.stored){
-      inputs.push(await extract(await readSavedFile(file,job),job))
+      inputs.push(await extract(await readSavedFile(file,job),job,sound))
       continue
     }
     const head=new Uint8Array(await file.slice(0,512).arrayBuffer())
     const id=await call('mediaBegin',{name:file.name,head,size:file.size})
     job.ids.push(id)
-    inputs.push(await extract(file,job))
+    inputs.push(await extract(file,job,sound))
     const step=2*1024*1024
     for(let i=0;i<file.size;i+=step){
       checkJob(job)

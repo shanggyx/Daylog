@@ -42,7 +42,7 @@ function pluginView(){
     const records=n?btn('sourceHistory','查看已加载的 '+n+' 条'+icon('chevron-right'),'link',id):'<span class="sub">本次未加载</span>'
     const root=['folder','git'].includes(rootType(id))
     const toggle=btn(root&&!s.path?'addRoot':'toggle',on?'暂停同步':s.path?'恢复同步':icon('plus')+'连接',on||s.path?'outline':'connect',id)
-    return '<article class="source-row"><div class="flex">'+head+grow+(on?btn('syncOne',icon('refresh-cw')+'同步','outline',id):'')+toggle+'</div>'+
+    return '<article class="source-row"><div class="flex">'+head+(root&&s.path?actionIcon('extraRootPath','copy','复制目录路径',id):'')+grow+(on?btn('syncOne',icon('refresh-cw')+'同步','outline',id):'')+toggle+'</div>'+
       (on||s.path||n?'<div class="source-strip flex">'+status+(root?'<span class="sub">'+rootStatus(id,s)+'</span>':'')+records+grow+(on&&rootType(id)==='folder'?btn(s.recursive?'syncTop':'syncTree',s.recursive?'改为仅同步顶层':'含子目录同步','link',id):'')+(on?btn('includeSource',icon(summary?'check-square':'square')+'参与总结',summary?'participating':'outline',id):'')+(s.path?btn('clear',icon('unlink')+'断开','link',id):'')+'</div>':'')+
       (state.pendingCounts[id]||state.archives[id]?'<div class="flex sub archive-strip">'+(state.archives[id]?'浏览器旧副本':'拾光加密副本')+' · '+(state.archives[id]||state.pendingCounts[id])+' 条 · '+(state.pendingCounts[id]?'未加载':'已加载')+grow+
         (state.pendingCounts[id]?btn('loadSource','加载此来源副本','link',id):'')+(state.archives[id]?btn('clearArchive','清理拾光旧副本','link',id):'')+'</div>':'')+

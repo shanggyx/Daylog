@@ -43,10 +43,10 @@ function versionControls(t){
   return '<div class="versions">'+arrow(-1,'上一版本')+(index+1)+' / '+options.length+arrow(1,'下一版本')+'</div>'
 }
 function replyTiming(t){
-  if(t.elapsed==null)return ''
+  if(t.elapsed==null&&t.first==null)return ''
   const duration=ms=>ms<1000?ms+' ms':(ms/1000).toFixed(1)+' s'
-  const first=t.first==null?'':'首段 '+duration(t.first)+' · '
-  const text=first+'总计 '+duration(t.elapsed)
+  const first='首次响应 '+(t.first==null?'null':duration(t.first))+' · '
+  const text=first+'总耗时 '+(t.elapsed==null?'null':duration(t.elapsed))
   return `<button type="button" class="tiny timing" popovertarget="timing-${t.num}" title="${esc(text)}" aria-label="查看响应耗时" aria-describedby="timing-${t.num}">${icon('timer')}</button>
     <div id="timing-${t.num}" class="timing-detail" popover>${esc(text)}</div>`
 }
@@ -80,7 +80,7 @@ function threadRows(threads,current){
   return threads.map(t=>`<div class="thread-row ${t.id===current?'selected':''}">
     <button data-do="selectThread" title="${esc(t.title)}" data-val="${t.id}">
       ${icon(t.pinned?'pin':'message-square')}<span class="clip">${esc(t.title)}</span>${pendingChats(t.id).some(item=>!item.when)?'<small>队列 '+pendingChats(t.id).filter(item=>!item.when).length+'</small>':unsavedDrafts.has(t.id)?'<small>未保存</small>':t.hasDraft?'<small>草稿</small>':''}${chatSignals(t.id)}
-    </button>${actionIcon('pinThread',t.pinned?'pin-off':'pin',t.pinned?'取消置顶':'置顶对话',t.id,'pin')}
+    </button>${actionIcon('extraCopyThread','link','复制会话链接',t.id,'thread-copy')}${actionIcon('pinThread',t.pinned?'pin-off':'pin',t.pinned?'取消置顶':'置顶对话',t.id,'pin')}
   </div>`).join('')||'<div class="empty">暂无对话</div>'
 }
 function chatEditor(current,waiting){
@@ -155,7 +155,7 @@ const chatShortcuts=[
   ['md','切换 Markdown 编辑','square-pen','toggleMD'],
   ['model','选择或配置模型','sliders-horizontal','modelSettings'],
   ['context','查看上下文范围','layers','showContext'],
-  ['attach','添加文件、图片或视频','paperclip','attach'],
+  ['attach','添加文件、图片、音频或视频','paperclip','attach'],
   ['today','回顾今天的工作','calendar-days','suggest','today'],
   ['plan','拆解任务','list-checks','suggest','plan'],
   ['tool','描述一个新工具','wrench','suggest','tool'],

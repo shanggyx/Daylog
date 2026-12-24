@@ -59,7 +59,7 @@ function queueMarkup(id){
   return `<div class="queue-head"><span>${icon('list-ordered')}${status}</span>
     ${!activeChat()&&ready?btn('queueResume',icon('play')+'继续发送','link'):''}
     </div><div class="queue-list">${list.map((item,i)=>{
-    const name=item.files.map(file=>file.name).join('、')
+    const name=item.files.map((file,i)=>file.name+({audio:'（发送音轨）',text:'（本机转写）'}[item.sounds?.[i]]||'')).join('、')
     const action=(a,g,label)=>actionIcon(a,g,label,item.key)
     const now=running?'立即插队':'立即发送'
     return `<div class="queue-row" data-key="${item.key}">
@@ -81,7 +81,8 @@ function paintQueue(){
   filterThreads()
   $('[data-do=newChat]').innerHTML=newChatLabel()
   const send=$('[data-do=sendChat]')
-  if(send)send.innerHTML=sendLabel()
+  if(send&&!send.classList.contains('local-launch'))send.innerHTML=sendLabel()
+  paintLocalAction()
   draw()
 }
 function newChatLabel(){
@@ -211,13 +212,16 @@ async function sendChat(revision,when=0){
   if(revision&&(activeChat()||list.length))return notify('请先处理当前队列')
   const command=!revision&&!when&&/^\/(goal|docker|memory)(?:\s+([\s\S]*))?$/.exec($('#chatInput').value.trim())
   if(command)return extraAction({goal:'extraGoal',docker:'extraDocker',memory:'extraMemory'}[command[1]],command[2]||'')
+  if(!revision&&!when&&chatDocument())return centerAction('jobFromChat')
   if(!revision&&engine.mode==='rules')return modelSettings()
   const files=revision?[]:[...attached()]
   const draft=$('#chatInput').value
   const question=revision?.question||draft.trim()||(files.length?'请分析所附资料，归纳要点。':'')
   if(!question)return notify('请输入一条消息')
   if(list.length>=30)return notify('队列已满，请先处理已有消息')
-  const item={key:crypto.randomUUID(),when,files,provider:revision?.profile||providerId(),target:chatTarget,question,draft}
+  const sounds=files.map(soundChoice)
+  if(sounds.includes('audio')&&!engine.audio)return notify('请先在「管理模型」中为支持声音的模型开启音频输入，或改用本机转写')
+  const item={key:crypto.randomUUID(),when,files,sounds,provider:revision?.profile||providerId(),target:chatTarget,question,draft}
   if(!id){
     const uid=crypto.randomUUID()
     if(startingThread)return
