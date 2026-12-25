@@ -222,7 +222,15 @@ async function saveAttachment(id){
 function reserved(){
   return [process.env.SystemRoot,process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.ProgramData,app.getPath('userData'),accounts.root,app.getAppPath(),path.dirname(process.execPath)]
 }
-async function runUserFlow(arg,generation,quick=false){
+async function chatCopy(copy,generation,signal){
+  const dirs=smoke?{desktop:app.getPath('desktop')}:pathsFor.personalFolders(app)
+  const values=await require('./lib/tool-router.cjs').locate(copy,dirs,smoke?[]:await request('desktopRoots'))
+  signal.throwIfAborted()
+  if(!values)return '已匹配'+copy.name+'，未能唯一确定源或目标，请点击下方工具选择路径。'
+  const result=await runUserFlow({id:copy.id,values},generation,false,{definition:copy.definition,signal})
+  return result?'已通过'+copy.name+'复制完成。\n\n'+result:'已取消'+copy.name+'，未复制。'
+}
+async function runUserFlow(arg,generation,quick=false,chat=null){
   if(transferring)throw Error('已有文件操作正在进行')
   const alive=()=>generation===accounts.generation&&!accounts.changing&&!accounts.expired()
   transferring=true
@@ -231,7 +239,12 @@ async function runUserFlow(arg,generation,quick=false){
     const stored=await request('enabledTool',{id})
     if(!alive())throw Error('请重新登录')
     const wf=require('./lib/workflow.cjs')
+    if(chat){
+      chat.signal.throwIfAborted()
+      if(!require('node:util').isDeepStrictEqual(chat.definition,wf.definition(stored)))throw Error('工具已变化，请重试')
+    }
     async function check(){
+      chat?.signal.throwIfAborted()
       if(!alive()||!require('node:util').isDeepStrictEqual(stored,await request('enabledTool',{id}))||!alive())
         throw Error('工具或账户已变化，请重试')
     }
@@ -253,6 +266,13 @@ async function runUserFlow(arg,generation,quick=false){
         const text=await models.run('workflowModel',{messages,check})
         if(!text||!alive())throw Error('已取消或未收到模型结果')
         return text
+      }
+    }
+    if(chat){
+      try{return await wf.execute(stored,arg.values,handlers)}
+      catch(e){
+        if(e.message.endsWith(' · 操作已取消'))return
+        throw e
       }
     }
     if(!quick){
@@ -519,7 +539,8 @@ async function handle(action,arg,generation) {
     case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
     case 'panelWidths':case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
     case 'rulesPreview':case 'rulesSave':return request(action,arg)
-    case 'rulesSuggest':case 'runForm':case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'cloudModels':case 'localModels':case 'modelTest':case 'cancelModel':
+    case 'chatSend':return models.run(action,{...arg,runCopy:(copy,signal)=>chatCopy(copy,generation,signal)})
+    case 'rulesSuggest':case 'runForm':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'cloudModels':case 'localModels':case 'modelTest':case 'cancelModel':
       return models.run(action,arg)
     case 'mediaBegin':case 'mediaChunk':case 'mediaAbort':case 'omit':case 'includeSource':
       return request(action,arg)

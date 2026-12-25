@@ -19,6 +19,9 @@
 .chooser .model-picker select{border:0;box-shadow:none;background:transparent;text-overflow:ellipsis}
 .model-kind{display:flex;align-items:center;gap:6px;white-space:nowrap;padding:0 11px;border-right:1px solid var(--line);font-size:12px;color:var(--muted)}
 .model-kind svg{width:15px;height:15px}
+.tool-choices{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:4px 0}
+.tool-choices button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.response .tool-choices .link{margin:0}
 .exchange{scroll-margin-top:12px}
 .exchange+.exchange{margin-top:12px}
 .turn-actions{flex-wrap:wrap;gap:5px;margin-top:2px;min-height:28px}

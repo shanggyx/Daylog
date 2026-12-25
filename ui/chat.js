@@ -70,10 +70,12 @@ function messageTime(stamp,label){
 }
 function turnMarkup(t){
   const toolId=t.label?.startsWith('工具箱#')?t.label.slice(4):''
-  const label=toolId?'工具箱':t.label
+  const match=t.label?.startsWith('用户工具#')
+  const label=match?'用户工具':toolId?'工具箱':t.label
+  const choices=match?t.label.slice(5).split(',').map(id=>state.plugins.find(p=>p.id===id&&state.sources[id]?.enabled)).filter(Boolean):[]
   const launch=toolId&&state.sources[toolId]?.enabled&&state.plugins.some(p=>p.id===toolId)?btn('tool','立即使用','link',toolId):''
   const versions=versionControls(t),sent=messageTime(t.sentAt,'发送')
-  const model=t.provider?JSON.parse(t.provider)[2]:'拾光助手'
+  const model=match?'拾光本机':t.provider?JSON.parse(t.provider)[2]:'拾光助手'
   const op=(a,g,l)=>actionIcon(a,g,l,t.num)
   return `<article class="exchange" data-turn="${t.num}">
     <div class="ask">
@@ -83,6 +85,7 @@ function turnMarkup(t){
     <div class="response">
       <div class="assistant-label">${icon('sparkles')}<span class="clip">${esc(model)}${label?' · '+esc(label):''}</span>${t.excluded?'<small>已排除上下文</small>':''}</div>
       <div class="answer formatted"></div>
+      ${match?'<div class="tool-choices">'+choices.map(p=>btn('tool',esc(p.name)+' ↗','secondary',p.id)).join('')+btn('nav','打开工具箱','link','tools')+'</div>':''}
       <div class="turn-actions"><div class="message-tools">
         ${op('copyReply','copy','复制回答')+op('retryTurn','refresh-cw','换模型或重新生成')+op('forkTurn','git-fork','从此处分支到新对话')+op('excludeTurn',t.excluded?'eye':'eye-off',t.excluded?'恢复上下文':'从上下文排除此轮')}
       ${replyTiming(t)}${launch}${label==='工具箱'?btn('nav','打开工具箱','link','tools'):''}</div>${messageTime(t.created,'回复完成')}</div>

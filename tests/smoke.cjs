@@ -534,6 +534,36 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       assert.equal(messages.length,calls)
       await capture('ai-rewrite')
       await click('dismiss')
+      const desktop=app.getPath('desktop')
+      try{
+        const target=path.join(copyRoot,'AI-Agent'),source=path.join(copyRoot,'path.txt')
+        fs.mkdirSync(target)
+        fs.writeFileSync(source,'chat copy')
+        app.setPath('desktop',copyRoot)
+        let asked=0
+        dialog.showMessageBox=async(_,opts)=>{
+          assert.ok(opts.message.includes('复制')&&opts.detail.includes(source)&&opts.detail.includes(target))
+          return {response:asked++}
+        }
+        for(const expected of ['已取消','复制完成']){
+          await js('$("#chatInput").value="帮我把桌面的 path.txt 复制到 AI-Agent 文件夹下"')
+          await click('sendChat')
+          await until('!activeChat() && $(".exchange:last-child .answer")?.textContent.includes("'+expected+'")')
+          assert.equal(fs.existsSync(path.join(target,'path.txt')),expected==='复制完成')
+        }
+        assert.equal(asked,2)
+        assert.equal(fs.readFileSync(path.join(target,'path.txt'),'utf8'),'chat copy')
+        assert.equal(fs.readFileSync(source,'utf8'),'chat copy')
+        assert.equal(messages.length,calls)
+        assert.equal(await js('$(".exchange:last-child [data-do=tool]").dataset.val'),single.id)
+        assert.ok(await js('workspace.turns.at(-1).excluded'))
+        await capture('tool-match')
+        await js('$("#chatInput").value="帮我去重再排序：b\\na\\nb"')
+        await click('sendChat')
+        await until('!activeChat() && workspace.turns.at(-1).answer.endsWith("a\\nb")')
+        assert.equal(messages.length,calls)
+        await capture('tool-text')
+      }finally{app.setPath('desktop',desktop)}
       const to=path.join(folder,path.basename(file))
       await click('nav','tools')
       await until('$(".tool-addons") && document.body.innerText.includes("项目目录备份")')
