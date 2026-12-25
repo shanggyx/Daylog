@@ -117,3 +117,24 @@ dialog.compact .finger-setup #fingerStatus{margin:6px 0}
 dialog:has(#recipeForm) details{overflow-wrap:anywhere;font-size:13px;color:var(--muted)}
 
 .field-row>select:only-of-type:last-child{grid-column:2/-1}
+
+dialog:has(#fileEditor){width:min(610px,94vw);max-height:92vh}
+#fileEditor{gap:12px}
+.file-kind,.file-block,.file-location{display:flex;align-items:center;gap:10px}
+.file-kind{font-weight:600;color:var(--mark)}
+.file-hint{background:var(--bg);border-radius:8px;padding:9px 12px}
+.file-hint.impact{color:var(--mark)}
+.file-block{margin-top:4px}
+.file-location input{flex:1}
+.file-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+.file-fields [data-field]:is([data-field=extensions],[data-field=groupBy],[data-field=breakdown],[data-field=from],[data-field=parent],[data-field=scope],[data-field=newName],[data-field=recursive]){grid-column:1/-1}
+.file-fields [data-field]:not([hidden]){display:grid;gap:5px}
+.file-fields [data-field=recursive]:not([hidden]){display:flex;align-items:center;gap:8px}
+.file-fields [data-field=recursive] input{order:-1;width:auto;accent-color:var(--orange)}
+.file-fields [data-field=from]+[data-field=parent]:not([hidden]){margin-bottom:3px}
+.file-filters{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.file-filters summary{color:var(--ink);font-weight:600}
+.file-filters summary span{margin-left:14px}
+.file-filters .file-fields{margin-top:8px}
+.file-fields [data-field=recursive],.file-fields [data-field=scope]{border-top:1px solid var(--line);padding-top:12px}
+dialog:has(#fileEditor) .actions{position:sticky;bottom:-23px;padding:12px 0 18px;background:var(--surface,white);margin-bottom:-15px;border-top:1px solid var(--line)}

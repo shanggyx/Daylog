@@ -262,6 +262,16 @@ async function act(a,v){
       break
     }
     case 'loadOverview':await call('loadSaved',{id:v});generated.clear();break
+    case 'newFileTool':return fileToolDialog()
+    case 'copyFileSpec':return copyFileSpec()
+    case 'pickToolPath':return pickFileLocation(v)
+    case 'executeFileTool':return executeFileTool(v)
+    case 'saveFileTool':{
+      const name=await call(v?'editTool':'createFileTool',{id:v,...fileArguments()})
+      modal.close()
+      notify(name+(v?' 已保存':' 已添加并启用'))
+      break
+    }
     case 'editTool':return editToolDialog(v)
     case 'saveTool':{
       const name=await call('editTool',{id:v,spec:readToolEdit()})
@@ -397,19 +407,7 @@ async function act(a,v){
       const p=state.plugins.find(p=>p.id===v)
       if(p&&!state.sources[v]?.enabled)return notify('请先在工具箱启用该工具')
       if(p?.adapter==='form')return recipeForm(p)
-      if(['files','file-copy'].includes(p?.adapter)){
-        moving=true
-        try{
-          if(p.source==='folder')notify('请选择文件夹。拾光将检查文件并准备预览。')
-          const result=await call('runFileTool',v)
-          if(result?.to)notify('已复制到 '+result.to)
-          if(result?.text){
-            dialog(p.name,'<textarea id="output" readonly></textarea>',btn('copyOutput','复制结果','outline'))
-            $('#output').value=result.text
-          }
-        }finally{moving=false}
-        return
-      }
+      if(['files','file-copy'].includes(p?.adapter))return fileToolDialog(p,true)
       if(v==='transfer')return moveDialog()
       if(v==='startup')return startupDialog(await call('autoList'))
       activeTool=v

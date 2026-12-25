@@ -253,7 +253,7 @@ async function workspaceAction(a,v){
     }
     case 'toolHelp':{
       const example=JSON.stringify({api:1,id:'my-tidy',name:'去重排序',kind:'tool',version:'1.0.0',adapter:'pipeline',steps:['dedupe','sort']},null,2)
-      dialog('导入 JSON 清单','<p><b>数据源插件</b>　选择 kind 为 source 的清单（如 reading.json），导入后到「数据源」连接数据文件。</p><p><b>文本工具</b>　复制示例，保存为 UTF-8 编码的 .json 文件。修改 id 和名称，按执行顺序填写 steps，最多 8 步。导入后立即启用。</p><pre>'+esc(example)+'</pre><p class="sub">'+state.tools.map(([id,name])=>esc(id)+' · '+esc(name)).join('　')+'</p>',
+      dialog('导入 JSON 清单','<p><b>数据源插件</b>　选择 kind 为 source 的清单（如 reading.json），导入后到「数据源」连接数据文件。</p><p><b>文件工具</b>　编辑卡片时可「复制定义」，保存为 JSON 后从「导入工具」加载。定义不包含默认路径。</p><p><b>文本工具</b>　复制示例，保存为 UTF-8 编码的 .json 文件。修改 id 和名称，按执行顺序填写 steps，最多 8 步。导入后立即启用。</p><pre>'+esc(example)+'</pre><p class="sub">'+state.tools.map(([id,name])=>esc(id)+' · '+esc(name)).join('　')+'</p>',
         btn('copy','复制工具示例','outline',example)+btn('install','导入数据源插件','outline')+btn('installTool','导入工具','primary'))
       return
     }

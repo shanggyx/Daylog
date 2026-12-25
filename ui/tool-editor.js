@@ -2,22 +2,14 @@
 function editToolDialog(id){
   const p=state.plugins.find(t=>t.kind==='tool'&&t.id===id)
   if(!p)throw Error('未找到用户工具')
-  const adapter=p.adapter==='file-copy'?'files':p.adapter
+  if(['files','file-copy'].includes(p.adapter))return fileToolDialog(p)
+  const adapter=p.adapter
   const input=(key,label,max=32,value=p[key])=>'<label>'+label+'<input id="edit-'+key+'" maxlength="'+max+'" value="'+esc(value)+'"></label>'
   const options=(items,current)=>items.map(([v,label])=>'<option value="'+esc(v)+'" '+(current===v?'selected':'')+'>'+esc(label)+'</option>').join('')
-  const select=(key,label,items)=>'<label>'+label+'<select id="edit-'+key+'">'+options(items,p[key])+'</select></label>'
   const check=(key,label)=>'<label class="tool-choice"><input type="checkbox" id="edit-'+key+'" '+(p[key]?'checked':'')+'>'+label+'</label>'
   const pair=(a,b)=>'<div class="tool-pair">'+a+b+'</div>'
   let body=input('name','工具名称')
-  if(adapter==='files'){
-    body+=pair(select('source','选择对象',[['file','单个文件'],['folder','文件夹']]),
-      select('operation','处理方式',[['copy','复制'],['list','生成清单'],['stats','统计数量与大小']]))+
-      '<div class="tool-editor" data-folder>'+check('recursive','包含子文件夹')+
-      pair(input('extensions','扩展名（逗号分隔）',1055,p.extensions?.join(', ')),input('contains','文件名包含',60))+'</div>'+
-      '<div class="tool-editor" data-copy><div data-folder>'+select('groupBy','分组方式',[['none','不分组'],['extension','按扩展名'],['month','按修改月份']])+'</div>'+
-      pair(input('prefix','文件名前缀'),input('suffix','文件名后缀'))+
-      '<div class="sub">运行时选择目标文件夹。保留原件，不覆盖同名文件。</div></div>'
-  }else if(adapter==='lines'){
+  if(adapter==='lines'){
     body+='<div class="tool-row-actions">'+check('trim','去首尾空白')+check('unique','去重')+check('sort','排序')+'</div>'+
       pair(input('prefix','行首添加',64),input('suffix','行尾添加',64))
   }else{
@@ -32,15 +24,6 @@ function editToolDialog(id){
   const update=['pipeline','lines'].includes(adapter)?btn('updateTool','从 JSON 更新','link',id)+grow:''
   dialog('编辑用户工具','<div class="tool-editor" id="toolEditor" data-adapter="'+esc(adapter)+'">'+body+'</div>',
     update+btn('dismiss','取消','outline')+btn('saveTool','保存修改','primary',id))
-  const editor=$('#toolEditor')
-  if(adapter==='files'){
-    const refresh=()=>{
-      for(const el of editor.querySelectorAll('[data-folder]'))el.hidden=$('#edit-source').value!=='folder'
-      editor.querySelector('[data-copy]').hidden=$('#edit-operation').value!=='copy'
-    }
-    editor.onchange=refresh
-    refresh()
-  }
   const rows=$('#editRows')
   if(!rows)return
   const form=adapter==='form'
@@ -75,17 +58,7 @@ function readToolEdit(){
   const val=key=>$('#edit-'+key).value
   const checked=key=>$('#edit-'+key).checked
   const spec={adapter,name:val('name').trim()}
-  if(adapter==='files'){
-    spec.source=val('source')
-    spec.operation=val('operation')
-    if(spec.source==='folder'){
-      spec.recursive=checked('recursive')
-      spec.extensions=val('extensions').split(/[,，\s]+/).filter(Boolean)
-      spec.contains=val('contains').trim()
-      if(spec.operation==='copy')spec.groupBy=val('groupBy')
-    }
-    if(spec.operation==='copy')Object.assign(spec,{prefix:val('prefix'),suffix:val('suffix')})
-  }else if(adapter==='lines'){
+  if(adapter==='lines'){
     Object.assign(spec,{trim:checked('trim'),unique:checked('unique'),sort:checked('sort'),prefix:val('prefix'),suffix:val('suffix')})
   }else if(adapter==='pipeline'){
     spec.steps=Array.from($('#editRows').children,r=>r.querySelector('select').value)

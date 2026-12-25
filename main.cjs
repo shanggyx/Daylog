@@ -222,31 +222,38 @@ async function saveAttachment(id){
 function reserved(){
   return [process.env.SystemRoot,process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.ProgramData,app.getPath('userData'),accounts.root,app.getAppPath(),path.dirname(process.execPath)]
 }
-async function runFileTool(id,generation){
+async function runFileTool(arg,generation){
   if(transferring)throw Error('已有文件操作正在进行')
   const alive=()=>generation===accounts.generation&&!accounts.changing&&!accounts.expired()
   transferring=true
   try{
-    let tool=await request('enabledTool',{id})
+    const {id,spec}=arg
+    const stored=await request('enabledTool',{id})
     if(!alive())throw Error('请重新登录')
-    if(tool.adapter==='file-copy')tool=require('./lib/tool-builder.cjs').parseTool('{"name":"复制文件","adapter":"files","source":"file","operation":"copy"}')
-    if(tool.adapter!=='files')throw Error('请选择文件类工具')
-    const {prepare,execute}=require('./lib/file-recipe.cjs')
-    const tree=tool.source==='folder',copy=tool.operation==='copy'
-    const source=await pick(tool.name+' · 选择'+(tree?'源文件夹':'文件'),tree,'*')
-    if(!source||!alive())return
-    const folder=copy?await pick('选择目标文件夹',true):null
-    if(copy&&!folder||!alive())return
-    const job=await prepare(tool,source,folder,reserved())
+    const preset=stored.adapter==='file-copy'?{adapter:'files',source:'file',operation:'copy'}:stored
+    if(preset.adapter!=='files'||spec.adapter!=='files'||spec.source!==preset.source||spec.operation!==preset.operation)
+      throw Error('工具已变化，请重新打开')
+    const tool=require('./lib/tool-builder.cjs').buildRecipe({...spec,name:stored.name})
+    const {paths,prepare,execute}=require('./lib/file-recipe.cjs')
+    const {from,parent}=paths(tool,arg.paths,true)
+    const blocked=reserved()
+    const op=require('./ui/file-schema.js').operations[tool.operation]
+    const job=await prepare(tool,from,parent,blocked)
     if(!alive())return
-    if(!copy)return {text:job.text}
-    const preview=job.files.slice(0,4).map(f=>f.rel===f.out?f.rel:f.rel+' → '+f.out)
-    const detail=[tool.summary,job.from+' → '+job.to,job.files.length+' 个文件 · '+job.bytes+' 字节',...preview].join('\n')
-    if(!await confirm(tree?'确认复制文件夹？':'确认复制文件？',detail))return
-    await request('enabledTool',{id})
+    if(op.effect==='read')return {text:job.text}
+    const preview=job.files.slice(0,6).map(f=>f.rel===f.out?f.rel:f.rel+' → '+f.out)
+    const detail=[tool.summary,job.from+' → '+(job.to||'Windows 回收站'),
+      job.files.length+' 个文件 · '+job.bytes+' 字节',...preview,job.files.length>6?'…':'',
+      job.matched?'只处理匹配的文件，保留源目录结构。':op.hint].filter(Boolean).join('\n')
+    const scope=job.matched?'筛选出的文件':job.tree?'整个文件夹':'文件'
+    if(!await confirm('确认'+(tool.operation==='delete'?'移入回收站 · ':op.label)+scope+'？',detail))return
+    if(!require('node:util').isDeepStrictEqual(stored,await request('enabledTool',{id})))throw Error('工具已修改，请重试')
     if(!alive())return
-    const release=center().reserve([job.from,job.to])
-    try{return {to:await execute(job,alive)}}finally{release()}
+    const release=center().reserve([job.from,job.to].filter(Boolean))
+    try{
+      const to=await execute(job,alive,p=>shell.trashItem(p))
+      return {message:to?op.label+'完成 · '+to:'已移入回收站'}
+    }finally{release()}
   }finally{transferring=false}
 }
 async function moveFolder(arg){
@@ -297,6 +304,13 @@ async function handle(action,arg,generation) {
       const dir=await pick(arg==='source'?'选择要移动的文件夹':'选择目标父目录',true)
       if(dir)folders[arg]=dir
       return dir
+    }
+    case 'fileManifest':return require('./lib/tool-builder.cjs').fileManifest(arg)
+    case 'pickToolPath':{
+      if(transferring||!['file','folder','parent'].includes(arg))throw Error('请选择有效路径类型')
+      const selected=await pick(arg==='parent'?'选择目标文件夹':arg==='folder'?'选择源文件夹':'选择源文件',arg!=='file','*')
+      if(generation===accounts.generation&&!accounts.changing&&!accounts.expired())return selected
+      return
     }
     case 'runFileTool':return runFileTool(arg,generation)
     case 'moveFolder':return moveFolder(arg)
@@ -570,7 +584,7 @@ async function handle(action,arg,generation) {
       return auto.list()
     case 'state':{const state=await request('state');if(!state.demo)center();state.browsers=pathsFor.browsers(smoke?{LOCALAPPDATA:app.getPath('userData')}:process.env);return state}
     case 'syncTree':originals.clear();return request(action,arg)
-    case 'editTool':case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
+    case 'createFileTool':case 'editTool':case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
       return request(action,arg)
     default:throw Error('不支持的操作')
   }

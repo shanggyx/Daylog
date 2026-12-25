@@ -34,7 +34,7 @@ test('tool creation is driven by model output, with one retry and no paths or sc
   assert.equal(build({...folder,name:'新名字',recursive:true}).id,tool.id)
   assert.notEqual(build({...folder,recursive:false}).id,tool.id)
   await assert.rejects(design(q,async()=>'{}',new AbortController().signal),/未添加/)
-  for(const extra of [{operation:'delete'},{shell:'cmd'},{prefix:'../'},{extensions:['../']},{script:'code'},{source:'network'}])
+  for(const extra of [{operation:'delete',permanent:true},{shell:'cmd'},{prefix:'../'},{extensions:['../']},{script:'code'},{source:'network'}])
     assert.throws(()=>build({...folder,...extra}))
 })
 test('dynamic numeric and text forms evaluate only bounded expressions',()=>{
