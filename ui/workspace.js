@@ -63,7 +63,7 @@ function settingsView(){
     <div class="themes">${[['light','浅色','sun'],['dark','深色','moon'],['system','跟随系统','monitor']].map(([id,t,i])=>btn('theme',`<span class="mock ${id}"><i></i><b></b><em></em></span><span class="flex">${icon(i)}${t}${grow}${theme.mode===id?icon('check-circle-2'):''}</span>`,'theme '+(theme.mode===id?'picked':''),id)).join('')}</div>
     ${item('主题色','应用于按钮、导航与选中项。','<div class="flex swatches">'+Object.entries(accents).map(([id,[name,c]])=>`<button title="${name}色" aria-label="${name}色" data-do="accent" data-val="${id}" style="background:${c}" class="${theme.accent===id?'picked':''}">${theme.accent===id?icon('check'):''}</button>`).join('')+'</div>')}
     ${item('Windows 回复通知','离开对话后提醒你查看新回复或到期消息。弹窗不显示消息正文。',`<button role="switch" aria-checked="${state.desktopAlerts}" aria-label="Windows 回复通知" data-do="toggleAlerts" class="alert-switch"><span></span></button>`)}
-    </section><section class="card settings-card">${cardTitle('语言模型',btn('modelSettings',icon('settings-2')+'模型设置','outline'))}
+    </section><section class="card settings-card">${cardTitle('语言模型','<div class="flex">'+btn('modelSettings',icon('settings-2')+'模型设置','outline')+btn('addApi',icon('plus')+'添加 API 模型','primary')+'</div>')}
     <div class="model-focus flex">${badge('','cpu','#4574ac')}<div><small>当前使用 · ${engineNames[engine.mode]}</small><h3>${esc(engine.model||'本机规则')}</h3><p class="sub">${engine.mode==='rules'?'仅在本机整理历史摘要，AI 对话需选择模型':'用于 AI 对话与历史总结'}</p></div></div>
     ${profilesCache.length?'<h3 class="models-label">已保存的模型 · '+profilesCache.length+'</h3>'+profilesPanel():''}</section>`
 }
@@ -253,8 +253,8 @@ async function workspaceAction(a,v){
     }
     case 'toolHelp':{
       const example=JSON.stringify({api:1,id:'my-tidy',name:'去重排序',kind:'tool',version:'1.0.0',adapter:'pipeline',steps:['dedupe','sort']},null,2)
-      dialog('导入文本工具','<p>复制示例，保存为 UTF-8 编码的 .json 文件。修改 id 和名称，按执行顺序填写 steps，最多 8 步。导入后立即启用。</p><pre>'+esc(example)+'</pre><p class="sub">'+state.tools.map(([id,name])=>esc(id)+' · '+esc(name)).join('　')+'</p>',
-        btn('copy','复制示例','outline',example)+btn('installTool','选择 JSON 文件','primary'))
+      dialog('导入 JSON 清单','<p><b>数据源插件</b>　选择 kind 为 source 的清单（如 reading.json），导入后到「数据源」连接数据文件。</p><p><b>文本工具</b>　复制示例，保存为 UTF-8 编码的 .json 文件。修改 id 和名称，按执行顺序填写 steps，最多 8 步。导入后立即启用。</p><pre>'+esc(example)+'</pre><p class="sub">'+state.tools.map(([id,name])=>esc(id)+' · '+esc(name)).join('　')+'</p>',
+        btn('copy','复制工具示例','outline',example)+btn('install','导入数据源插件','outline')+btn('installTool','导入工具','primary'))
       return
     }
     case 'composeTool':

@@ -13,6 +13,19 @@ const badge=(id,i,c)=>{const [name,tone]=colors[id]||[i||'puzzle',c||'#9871ce'];
 const empty=msg=>'<div class="empty">'+icon('inbox')+msg+'</div>'
 const navList=[['history','history','历史记录'],['center','workflow','任务中心'],['chat','messages-square','AI 对话'],['tools','blocks','工具箱'],['plugins','database','数据源']]
 let state,view='home',date=homeDate(),unit='day',data,seq=0,activeTool
+let custom=null,detailPeriod={date,unit,hour,custom}
+function currentPeriod(){
+  return view==='history'?detailPeriod:{date,unit,hour,custom}
+}
+function setPeriod(changes){
+  const next={...currentPeriod(),...changes}
+  if(view==='history'){
+    detailPeriod=next
+    filters.page=0
+  }else{
+    date=next.date;unit=next.unit;hour=next.hour;custom=next.custom
+  }
+}
 const filters={all:true,q:'',source:'',exact:false,page:0,included:false}
 async function call(action,arg){
   const result=await window.daylog.call(action,arg,sessionInfo?.generation)
@@ -59,7 +72,7 @@ function home(){
   return workBar('整体概览')+
   `<div class="hero">
     <div class="label flex">${icon('sunrise')}${unit==='day'?dateText(when)+'　星期'+'日一二三四五六'[when.getDay()]:r.date}</div>
-    <h2>${unit==='day'&&date===homeDate()?'今日工作摘要':({live:'实时工作摘要',hour:'小时工作摘要',day:'当日工作摘要',week:'本周工作摘要',month:'本月工作摘要',year:'年度工作摘要'})[unit]}</h2>
+    <h2>${unit==='day'&&date===homeDate()?'今日工作摘要':({live:'实时工作摘要',hour:'小时工作摘要',day:'当日工作摘要',week:'本周工作摘要',month:'本月工作摘要',year:'年度工作摘要',custom:'自定义时段总结'})[unit]}</h2>
     <p>${esc(r.summary)}</p>
     <div class="flex">${r.count?btn('copyReport',icon('copy')+'复制摘要','primary')+btn('export',icon('download')+'导出 Markdown','outline'):btn('nav',(Object.keys(state.sources).length?'查看来源状态':'连接应用')+icon('arrow-up-right'),'primary','plugins')}</div>
   </div>
@@ -81,6 +94,7 @@ function historyView(){
   return workBar('历史记录',true)+
     '<div class="flex filter-meta"><div class="seg">'+btn('scope','全部时间',filters.all?'sel':'','all')+btn('scope','按时段',!filters.all?'sel':'','period')+'</div>'+
     btn('includeFilter',icon(filters.included?'check-square':'square')+'只看参与总结的记录',filters.included?'participating outline':'outline')+grow+btn('resetFilters',icon('rotate-ccw')+'重置筛选','link')+'</div>'+
+    (filters.all?'':periodRow(true))+
     `<div class="filter"><input type="search" id="query" placeholder="搜索标题、详情、应用名称" maxlength="150" value="${esc(filters.q)}">
     <div class="seg">${btn('exact','模糊搜索',!filters.exact?'sel':'','0')}${btn('exact','精确匹配',filters.exact?'sel':'','1')}</div>
     <select id="source"><option value="">全部来源</option>${Object.entries({...state.labels,...Object.fromEntries(state.plugins.filter(p=>p.kind==='source').map(p=>[p.id,p.name]))}).map(([id,name])=>`<option value="${id}" ${filters.source===id?'selected':''}>${esc(name)}</option>`).join('')}</select></div>
@@ -93,7 +107,7 @@ function reports(){
   return `<details class="card recap"><summary>${esc(r.heading)} · ${r.days} 个活跃日 · 按来源查看</summary>
     ${r.sources.map(g=>`<div class="flex recap-item">${badge(g.id)}<div class="grow"><b>${esc(g.name)} · ${g.count} 条</b>
       <div class="prose muted">${g.titles.map(t=>'• '+esc(t)).join('\n')}</div></div>${btn('periodHistory','查看记录'+icon('chevron-right'),'link',g.id)}</div>`).join('')}</details>
-      ${r.daily.length?'<h2 class="section">每日回顾</h2><div class="card">'+r.daily.map(b=>`<div class="flex recap-item"><span class="time">${b.date}　${b.count} 条</span><div class="grow prose">${esc(b.highlights.join('、'))}</div>${btn('onDay','查看'+icon('chevron-right'),'link',b.date)}</div>`).join('')+'</div>':''}
+      ${r.daily.length?'<h2 class="section">每日回顾</h2><div class="card">'+r.daily.map(b=>`<div class="flex recap-item"><span class="time">${b.date}　${b.count} 条</span><div class="grow prose">${esc(b.highlights.join('、'))}</div>${unit==='custom'?'':btn('onDay','查看'+icon('chevron-right'),'link',b.date)}</div>`).join('')+'</div>':''}
       <p class="sub section">按本地自然日统计，周一为每周第一天。每个来源展示最近 3 个不同标题。</p>`
 }
 function toolkit(){
@@ -103,7 +117,7 @@ function toolkit(){
 const past=[],future=[]
 let restoring=false
 function position(){
-  return {view,date,unit,hour,pluginTab,tab:settingsTab,thread:threadId,filters:{...filters},scroll:main.scrollTop}
+  return {view,date,unit,hour,custom,detailPeriod,tab:settingsTab,thread:threadId,filters:{...filters},scroll:main.scrollTop}
 }
 function navButtons(){
   $('[data-do=back]').disabled=!past.length
@@ -120,8 +134,9 @@ function resetRoutes(){
   navButtons()
 }
 function applyPosition(entry){
-  pluginTab=entry.pluginTab||'sources';settingsTab=entry.tab;threadId=entry.thread
-  view=entry.view;date=entry.date||homeDate();unit=entry.unit;hour=entry.hour
+  settingsTab=entry.tab;threadId=entry.thread
+  view=entry.view;date=entry.date||homeDate();unit=entry.unit;hour=entry.hour;custom=entry.custom||null
+  detailPeriod=entry.detailPeriod?{...entry.detailPeriod,date:entry.detailPeriod.date||date}:{date,unit,hour,custom}
   Object.assign(filters,entry.filters)
   composing=false
   navButtons()
@@ -161,7 +176,7 @@ async function render(focus=false,scroll,keepComposer=false){
   }
   if(view==='history'&&filters.source&&!Object.hasOwn(st.labels,filters.source)&&!st.plugins.some(p=>p.id===filters.source))filters.source=''
   if(['home','history'].includes(view)){
-    const result=await call('query',{date,unit,hour,history:view==='history',...(view==='history'?filters:{})})
+    const result=await call('query',{...currentPeriod(),history:view==='history',...(view==='history'?filters:{})})
     if(n!==seq)return
     if(view==='history'&&filters.page>0&&!result.rows.length){
       filters.page=Math.max(0,Math.ceil(result.total/40)-1)
@@ -182,7 +197,7 @@ async function render(focus=false,scroll,keepComposer=false){
   if(scroll!==undefined)main.scrollTop=scroll
   if(focus&&$('#query')){const input=$('#query');input.focus();input.setSelectionRange(input.value.length,input.value.length)}
 }
-function go(id,save=true){
+function go(id,save=true,keepFilters=false){
   if(save&&id===view){
     if(id==='history')$('#query')?.focus()
     return
@@ -191,7 +206,7 @@ function go(id,save=true){
   if(save)remember()
   composing=false
   view=id;main.scrollTop=0
-  if(view==='history') Object.assign(filters,{q:'',page:0,source:'',all:true,included:false})
+  if(view==='history'&&!keepFilters) Object.assign(filters,{q:'',page:0,source:'',all:true,included:false})
   return render(view==='history')
 }
 function startupDialog(items){
@@ -254,11 +269,7 @@ async function act(a,v){
     case 'register':return openRegistration()
     case 'logout':return switchAccount('logout')
     case 'dismiss':if(!switching)modal.close();return
-    case 'nav':
-      if(v==='plugins'&&view==='plugins'&&pluginTab!=='sources'){remember();pluginTab='sources';break}
-      if(v==='plugins')pluginTab='sources'
-      return go(v)
-    case 'pluginTab':if(pluginTab===v)return;remember();pluginTab=v;break
+    case 'nav':return go(v,true,view==='home'&&v==='history')
     case 'rescan':case 'syncTop':case 'syncTree':case 'syncOne':{
       const result=await call(a==='rescan'?'syncOne':a==='syncTop'?'syncTree':a,{id:v,force:a==='rescan',recursive:a!=='syncTop'})
       generated.clear();notify(result.error||(result.incremental?'增量同步完成 · '+result.changed+' 个新增或修改文件':'已读取 '+result.count+' 条记录'));break
@@ -270,7 +281,7 @@ async function act(a,v){
     case 'resetFilters':
       remember();Object.assign(filters,{q:'',source:'',exact:false,all:true,included:false,page:0});break
     case 'includeFilter':remember();filters.included=!filters.included;filters.page=0;break
-    case 'now':stopModels();remember();date=homeDate();hour=new Date().getHours();filters.page=0;break
+    case 'now':stopModels();remember();setPeriod({date:homeDate(),hour:new Date().getHours()});break
     case 'saveAttachment':if(await call('saveAttachment',{id:v}))notify('附件已另存');return
     case 'note':return noteEditor()
     case 'pickMedia':return $('#files').click()
@@ -281,18 +292,30 @@ async function act(a,v){
       else if(view!=='history')await go('history')
       return $('#query')?.focus()
     case 'unit':
-      if(unit===v)return
-      stopModels();remember();unit=v;filters.page=0
-      if(unit==='live'){await render();return liveRefresh()}
+      if(v==='custom')return periodDialog()
+      if(currentPeriod().unit===v)return
+      stopModels();remember();setPeriod({unit:v})
+      if(v==='live'){await render();return liveRefresh()}
       break
+    case 'applyPeriod':case 'periodNow':{
+      const input=$('#durationAmount'),n=seq
+      const value=a==='periodNow'?{...currentPeriod().custom,end:Date.now()}:readDuration()
+      await call('shift',{unit:'custom',custom:value})
+      if(n!==seq||(a==='applyPeriod'&&(!modal.open||input!==$('#durationAmount'))))return
+      stopModels();remember();setPeriod({unit:'custom',custom:value})
+      if(modal.open)modal.close()
+      break
+    }
     case 'shift':{
-      const n=seq,next=await call('shift',{date,unit,hour,offset:Number(v)})
+      const n=seq,next=await call('shift',{...currentPeriod(),offset:Number(v)})
       if(n!==seq)return
-      stopModels();remember();date=next.first;hour=next.hour;filters.page=0;break
+      stopModels();remember();setPeriod({date:next.first,hour:next.hour});break
     }
     case 'onDay':case 'periodHistory':
       stopModels();remember()
-      if(a==='onDay'){date=v;unit='day';v=''}
+      detailPeriod={date,unit,hour,custom}
+      if(a==='onDay'){detailPeriod.date=v;detailPeriod.unit='day';v=''}
+      if(unit==='live')detailPeriod={date,hour,unit:'custom',custom:{amount:60,scale:'minute',end:data.period.end}}
       view='history';main.scrollTop=0;Object.assign(filters,{source:v||'',q:'',included:true,all:false,page:0});break
     case 'showAll':remember();filters.included=false;filters.page=0;break
     case 'scope':if(filters.all===(v==='all'))return;remember();filters.all=v==='all';filters.page=0;break
@@ -301,15 +324,10 @@ async function act(a,v){
     case 'detail':return detailDialog(data.rows[v])
     case 'omit':await call(a,{id:v,omit:!data.rows.find(r=>r.id===v)?.omitted});generated.clear();modal.close();break
     case 'includeSource':await call(a,{id:v,include:state.sources[v].summarize===false});generated.clear();break
+    case 'addApi':return modelSettings(true)
     case 'modelSettings':return modelSettings()
     case 'engineTab':return engineTab(v)
-    case 'listModels':{
-      const list=await call('localModels',formValues())
-      if(!$('#modelId'))return
-      $('#modelNames').innerHTML=list.map(x=>'<option value="'+esc(x)+'"></option>').join('')
-      if(list.length){$('#modelId').value=list[0];$('#modelId').focus()}
-      return notify(list.length?'找到 '+list.length+' 个模型，可在模型名处切换':'未找到已安装的模型')
-    }
+    case 'listModels':return listModels()
     case 'testModel':await call('modelTest',formValues());return notify('连接成功，模型已返回文字')
     case 'saveModel':stopModels();engine=await call('modelSave',formValues());profilesCache=await call('profileList');generated.clear();modal.close();break
     case 'generate':return generateSummary()
@@ -319,7 +337,7 @@ async function act(a,v){
       liveBudget=10;updatePanel();return generateSummary(true)
     case 'removeNote':return reviewRemoval(a,v)
     case 'copy':case 'copyReport':await call('copy',a==='copy'?v:markdown());return notify('已复制')
-    case 'export':if(await call(a,{date,text:markdown()}))notify('已导出');return
+    case 'export':if(await call(a,{date:data.period.first,text:markdown()}))notify('已导出');return
     case 'toggle':{
       generated.clear()
       const result=await call('enable',{id:v,enabled:!state.sources[v]?.enabled})
@@ -329,12 +347,12 @@ async function act(a,v){
     }
     case 'clearArchive':case 'clear':case 'uninstall':return reviewRemoval(a,v)
     case 'applyRemoval':case 'stopSource':case 'keepData':return removalAction(a)
-    case 'install':{const name=await call(a);if(name){pluginTab='extensions';notify(name+' 已安装，请手动启用')};break}
+    case 'install':{const name=await call(a);if(name){if(modal.open)modal.close();notify(name+' 已安装，请在对应页面启用')};break}
     case 'sync':{
       stopModels()
-      if(state.demo&&view!=='plugins'){notify('请先启用数据源');pluginTab='sources';return go('plugins')}
+      if(state.demo&&view!=='plugins'){notify('请先启用数据源');return go('plugins')}
       const result=await call(a)
-      if(!result.length){notify('请先启用数据源');pluginTab='sources';return go('plugins')}
+      if(!result.length){notify('请先启用数据源');return go('plugins')}
       const errors=result.filter(s=>s.error)
       generated.clear();notify(errors.length?errors.length+' 个来源同步失败，请在数据源查看':'同步完成');break
     }
@@ -371,16 +389,17 @@ document.addEventListener('click',e=>{
   act(b.dataset.do,b.dataset.val).catch(fail).finally(()=>{b.disabled=false;if(['sync','rescan','syncOne','syncTree','syncTop','checkUpdate'].includes(b.dataset.do))b.innerHTML=previous})
 })
 document.addEventListener('change',e=>{
-  if(e.target.id==='date'&&e.target.value){stopModels();remember();date=e.target.value}
-  else if(e.target.id==='hour'){stopModels();remember();hour=Number(e.target.value)}
+  if(e.target.id==='date'&&e.target.value){stopModels();remember();setPeriod({date:e.target.value})}
+  else if(e.target.id==='hour'){stopModels();remember();setPeriod({hour:Number(e.target.value)})}
   else if(e.target.id==='source'){remember();filters.source=e.target.value}
   else return
-  filters.page=0;render().catch(fail)
+  if(view==='history')filters.page=0
+  render().catch(fail)
 })
 let debounce,composing=false
 async function updateMatches(n){
   if(n!==seq||view!=='history'||composing)return
-  const result=await call('query',{date,unit,hour,history:view==='history',...filters})
+  const result=await call('query',{...currentPeriod(),history:view==='history',...filters})
   if(n!==seq||view!=='history'||composing)return
   data=result
   const fragment=document.createElement('template')

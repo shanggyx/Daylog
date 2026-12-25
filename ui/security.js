@@ -165,13 +165,13 @@ function confirmConnection(r,id,initial={}){
   modal.querySelector('[data-do=dismiss].outline').focus()
 }
 function toolManager(){
-  const list=state.plugins.filter(p=>p.kind==='tool')
+  const list=state.plugins
   return heading('工具箱',btn('extraDocker',icon('box')+'临时 Python','outline')+btn('toolHelp',icon('file-json')+'导入 JSON','outline')+btn('composeTool',icon('sparkles')+'用 AI 添加','primary'))+
     '<p class="muted">想组合多个步骤？在 AI 对话里说「添加一个先去重再排序的工具」。已有工具清单可直接导入。</p>'+
-    (list.length?'<div class="card tool-addons">'+cardTitle('我的扩展工具','<span class="sub">选择同一 ID 的 JSON 清单即可更新</span>')+list.map(p=>{
+    (list.length?'<div class="card tool-addons">'+cardTitle('已安装扩展','<span class="sub">选择同一 ID 的 JSON 清单即可更新</span>')+list.map(p=>{
       const on=state.sources[p.id]?.enabled
       return '<div class="line">'+badge('','puzzle')+'<div class="grow"><b>'+esc(p.name)+'</b><div class="sub">'+esc(p.id)+(p.version?' · v'+esc(p.version):'')+'</div></div>'+
-        (on?btn('tool','使用','outline',p.id):'')+btn('toggle',on?'停用':'启用','link',p.id)+btn('updateTool','更新','link',p.id)+btn('uninstall','卸载','link danger',p.id)+'</div>'
+        (p.kind==='source'?btn('nav','配置数据源','outline','plugins'):(on?btn('tool','使用','outline',p.id):'')+btn('toggle',on?'停用':'启用','link',p.id)+btn('updateTool','更新','link',p.id))+btn('uninstall','卸载','link danger',p.id)+'</div>'
     }).join('')+'</div>':'')+'<h2 class="section">内置工具</h2>'
 }
 

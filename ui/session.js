@@ -139,11 +139,12 @@ async function start(){
   accountButton()
   document.body.className=''
   const page=sessionInfo.position
+  custom=null;hour=new Date().getHours();detailPeriod={date:homeDate(),unit:'day',hour,custom}
   if(page)applyPosition(page)
   try{await render(false,page?.scroll)}
   catch(e){
     if(!page)throw e
-    view='home';date=homeDate();unit='day'
+    view='home';date=homeDate();unit='day';custom=null;detailPeriod={date,unit,hour,custom}
     await render()
     notify('已恢复登录，原页面不可用')
   }

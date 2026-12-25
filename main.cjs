@@ -337,7 +337,7 @@ async function handle(action,arg,generation) {
       return
     }
     case 'modelGuide':{
-      const guide=arg==='ollama'?'https://docs.ollama.com/openai':arg==='studio'?'https://lmstudio.ai/docs/developer/openai-compat':''
+      const guide=arg==='gpt'?'https://platform.openai.com/api-keys':arg==='gemini'?'https://aistudio.google.com/apikey':arg==='ollama'?'https://docs.ollama.com/openai':arg==='studio'?'https://lmstudio.ai/docs/developer/openai-compat':''
       if(!guide)throw Error('未知指南')
       if(!smoke)await shell.openExternal(guide)
       return
@@ -436,7 +436,7 @@ async function handle(action,arg,generation) {
     case 'discardEmpty':case 'chatStart':case 'queueList':case 'queuePut':case 'queueDrop':case 'fileChunk':
     case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
     case 'panelWidths':case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
-    case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'localModels':case 'modelTest':case 'cancelModel':
+    case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'cloudModels':case 'localModels':case 'modelTest':case 'cancelModel':
       return models.run(action,arg)
     case 'mediaBegin':case 'mediaChunk':case 'mediaAbort':case 'omit':case 'includeSource':
       return request(action,arg)

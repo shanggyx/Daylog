@@ -87,6 +87,8 @@ async function saveWithFiles(){
   }finally{saving=false}
   modal.close()
   resetRoutes();date=homeDate();unit='day'
+  // Saving a note leaves the filtered list for today. Old search terms must not hide it.
+  Object.assign(filters,{q:'',page:0,source:'',exact:false,all:true,included:false})
   return go('home',false)
 }
 async function visitDialog(r){
@@ -152,11 +154,38 @@ function detailDialog(r){
 }
 let hour=new Date().getHours(),engine,modelJob=null,liveBusy=false,liveBudget=0
 const generated=new Map()
-const periods={live:'实时',hour:'小时',day:'日',week:'周',month:'月',year:'年'}
+const periods={live:'实时',hour:'小时',day:'日',week:'周',month:'月',year:'年',custom:'自定义'}
 const engineNames={rules:'离线规则',local:'本地模型',cloud:'云端 API'}
+const durationUnits={second:'秒',minute:'分钟',hour:'小时',day:'天',week:'周',month:'个月',year:'年'}
+function periodDialog(){
+  const saved=currentPeriod().custom
+  const d=new Date(saved?.end??Date.now())
+  const local=[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')+'T'+d.toTimeString().slice(0,8)
+  dialog(view==='home'?'自定义总结范围':'自定义筛选范围',
+    '<div class="duration-fields"><label>向前回溯</label><div class="flex"><input id="durationAmount" aria-label="时长" type="number" min="1" step="1" value="'+(saved?.amount||4)+'">'+
+    '<select aria-label="时长单位" id="durationScale">'+Object.entries(durationUnits).map(([id,label])=>'<option value="'+id+'" '+(id===(saved?.scale||'day')?'selected':'')+'>'+label+'</option>').join('')+'</select></div>'+
+    '<label for="durationEnd">结束时间</label><input type="datetime-local" id="durationEnd" value="'+local+'" step="1" '+(saved?'':'disabled')+'>'+
+    '<label class="flex"><input type="checkbox" id="durationNow" '+(saved?'':'checked')+'>截至现在</label></div>'+
+    '<p class="sub">包含开始时刻，不含结束时刻。应用后范围固定，点击「更新至现在」可刷新。天、周、月、年按本地日历回推。</p>',
+    btn('dismiss','取消','outline')+btn('applyPeriod','应用时段','primary'))
+  const field=$('#durationEnd')
+  // A datetime-local input discards milliseconds and can be ambiguous during DST fallback.
+  if(saved){field.dataset.local=field.value;field.dataset.end=String(saved.end)}
+  $('#durationNow').onchange=e=>{$('#durationEnd').disabled=e.target.checked}
+  $('#durationAmount').select()
+}
+function readDuration(){
+  const field=$('#durationEnd')
+  const end=$('#durationNow').checked?Date.now():field.value===field.dataset.local?Number(field.dataset.end):new Date(field.value).getTime()
+  if(!Number.isFinite(end))throw Error('请选择有效的结束时间')
+  return {amount:$('#durationAmount').valueAsNumber,scale:$('#durationScale').value,end}
+}
 function periodPicker(){
+  const {date,unit,hour,custom}=currentPeriod()
   const units='<div class="seg units">'+Object.keys(periods).map(k=>btn('unit',periods[k],unit===k?'sel':'',k)).join('')+'</div>'
   if(unit==='live')return units+'<span class="live sub">最近 60 分钟 · 每分钟同步</span>'
+  if(unit==='custom')return units+btn('unit',custom.amount+' '+durationUnits[custom.scale]+icon('chevron-down'),'outline','custom')+
+    '<span class="sub">'+esc(data.period.label)+'</span>'+btn('periodNow',icon('refresh-cw')+'更新至现在','link')
   const hours=unit==='hour'?'<select id="hour" aria-label="小时">'+Array.from({length:24},(_,i)=>'<option value="'+i+'" '+(i===hour?'selected':'')+'>'+pad(i)+':00</option>').join('')+'</select>':''
   return units+'<div class="dates">'+btn('shift',icon('chevron-left'),'','-1')+'<input type="date" id="date" aria-label="选择日期" value="'+date+'">'+hours+btn('shift',icon('chevron-right'),'','1')+'</div>'
 }
@@ -172,39 +201,106 @@ function modelPanel(){
     ${ai?'<div class="ai-result prose">'+esc(ai.text)+'</div>':''}
   </section>`
 }
-function modelSettings(){
-  if(activeChat())return notify('请先停止当前回复')
-  dialog('模型设置','<div class="seg engine-tabs">'+Object.entries(engineNames).map(([k,v])=>btn('engineTab',v,k===engine.mode?'sel':'',k)).join('')+'</div><div id="modelForm"></div>',btn('testModel','测试连接','outline')+btn('saveModel','保存设置','primary'))
-
-  engineTab(engine.mode)
+const apiProviders={
+  gpt:['OpenAI · GPT','https://api.openai.com/v1'],
+  gemini:['Google · Gemini','https://generativelanguage.googleapis.com/v1beta/openai'],
+  deepseek:['DeepSeek','https://api.deepseek.com/v1'],
+  custom:['自定义 · OpenAI 兼容','']
 }
-function engineTab(mode){
+function providerFields(prev){
+  const selected=prev.base?Object.keys(apiProviders).find(id=>apiProviders[id][1]===prev.base)||'custom':'gpt'
+  return '<div class="flex"><label for="apiProvider">服务商</label><select id="apiProvider">'+
+    Object.entries(apiProviders).map(([id,[name]])=>'<option value="'+id+'" '+(selected===id?'selected':'')+'>'+name+'</option>').join('')+
+    '</select><span id="keyGuide"></span></div>'
+}
+function bindProvider(prev){
+  const provider=$('#apiProvider'),base=$('#apiBase'),key=$('#secret')
+  function show(){
+    const id=provider.value
+    base.readOnly=id!=='custom'
+    $('#keyGuide').innerHTML=['gpt','gemini'].includes(id)?btn('modelGuide','获取 API Key ↗','guide',id):''
+    key.placeholder=prev.hasKey&&prev.base===base.value?'已保存，留空沿用当前密钥':'输入该服务商的 API Key'
+  }
+  provider.onchange=()=>{
+    base.value=apiProviders[provider.value][1]
+    base.oninput()
+    show()
+  }
+  show()
+}
+async function listModels(){
+  const field=$('#modelId'),input=formValues(),local=input.mode==='local'
+  const current=()=>modal.open&&$('#modelId')===field&&JSON.stringify(input)===JSON.stringify(formValues())
+  let list
+  try{list=await call(local?'localModels':'cloudModels',input)}
+  catch(e){if(current())notify(e.message+(local?'':'。也可以手填模型 ID'));return}
+  if(!current())return
+  $('#modelNames').innerHTML=list.map(x=>'<option value="'+esc(x)+'"></option>').join('')
+  if(!list.length)return notify(local?'未找到已安装的模型':'未找到对话模型，请手填模型 ID')
+  if(local&&!field.value)field.value=list[0]
+  if(!local){
+    const picker=$('#apiChoices')
+    picker.innerHTML='<option value="">选择可用模型 · '+list.length+' 个</option>'+list.map(x=>'<option>'+esc(x)+'</option>').join('')
+    picker.hidden=false
+    picker.onchange=()=>{if(picker.value){field.value=picker.value;field.oninput()}}
+    picker.focus()
+  }else field.focus()
+  notify('找到 '+list.length+' 个模型，连接能力以测试结果为准')
+}
+function modelSettings(add=false){
+  if(activeChat())return notify('请先停止当前回复')
+  dialog(add?'添加 API 模型':'模型设置','<div class="seg engine-tabs">'+Object.entries(engineNames).map(([k,v])=>btn('engineTab',v,k===engine.mode?'sel':'',k)).join('')+'</div><div id="modelForm"></div>',btn('testModel','测试连接','outline')+btn('saveModel','保存设置','primary'))
+
+  if(add)modal.querySelector('.engine-tabs').remove()
+  engineTab(add?'cloud':engine.mode,add)
+}
+function engineTab(mode,adding=false){
   for(const b of modal.querySelectorAll('[data-do=engineTab]'))b.classList.toggle('sel',b.dataset.val===mode)
   modal.querySelector('[data-do=testModel]').hidden=mode==='rules'
-  const prev=mode===engine.mode?engine:{},local=mode==='local'
+  const prev=!adding&&mode===engine.mode?engine:{},local=mode==='local'
+  const form=$('#modelForm')
+  form.dataset.adding=adding?'1':'0'
+  modal.querySelector('.message').textContent=''
+  modal.querySelector('[data-do=saveModel]').textContent=adding?'添加并使用':'保存设置'
+  modal.querySelector('h2').textContent=adding?'添加 API 模型':'模型设置'
   modal.querySelector('.saved-models')?.remove()
-  if(mode!=='rules')$('#modelForm').insertAdjacentHTML('beforebegin',profilesPanel(mode))
+  if(!adding&&mode!=='rules')form.insertAdjacentHTML('beforebegin',profilesPanel(mode))
   $('#modelForm').dataset.mode=mode
   $('#modelForm').innerHTML=mode==='rules'?'<p>在本机按时间与来源生成摘要，不请求任何模型服务。保存后启用离线规则，已保存的本地和云端模型仍可在各自的标签中管理。</p>':
-    `<label>接口地址 · OpenAI 兼容<input id="apiBase" value="${esc(prev.base||(local?'http://127.0.0.1:11434/v1':'https://api.openai.com/v1'))}" spellcheck="false"></label>
+    `${local?'':(adding?'':btn('addApi',icon('plus')+'添加 API 模型','outline'))+providerFields(prev)}
+    <label>接口地址 · OpenAI 兼容<input id="apiBase" value="${esc(prev.base||(local?'http://127.0.0.1:11434/v1':'https://api.openai.com/v1'))}" spellcheck="false"></label>
+    ${local?'':'<label>API Key<input id="secret" type="password" autocomplete="off"></label><select id="apiChoices" aria-label="可用模型" hidden></select>'}
     <label>模型名<div class="flex"><input id="modelId" list="modelNames" placeholder="${local?'选择本机已下载的模型':'服务商提供的模型 ID'}" value="${esc(prev.model)}">
-    ${local?btn('listModels','读取模型','outline'):''}</div></label>
+    ${btn('listModels','读取模型','outline')}</div></label>
     <datalist id="modelNames"></datalist>
     <label class="audio-option"><input type="checkbox" id="modelAudio" ${prev.audio?'checked':''}> 支持音频输入 <small>仅适用于支持 input_audio 的模型，附件仍需单独选择</small></label>
-    ${local?'':'<label>API Key<input id="secret" type="password" autocomplete="off" placeholder="'+(prev.hasKey?'已保存，地址未改时留空沿用':'输入密钥，仅加密保存在本机')+'"></label>'}
-    <p class="sub">${local?'先按指南启动 '+btn("modelGuide","Ollama","guide","ollama")+' 或 '+btn("modelGuide","LM Studio","guide","studio")+'，加载本机模型后点击「读取模型」。默认端口分别为 11434 和 1234。':'请确认服务商可信。生成时会发送所选时段的代表记录与随手记文字，可能产生费用。密钥由系统加密保存。'} 测试只发送固定问候。填写不同模型名或地址可新增配置，保存相同模型可更新密钥。</p>`
-  for(const field of [$('#apiBase'),$('#modelId')])if(field)field.oninput=()=>{$('#modelAudio').checked=false}
+    <p class="sub">${local?'先按指南启动 '+btn("modelGuide","Ollama","guide","ollama")+' 或 '+btn("modelGuide","LM Studio","guide","studio")+'，加载本机模型后点击「读取模型」。默认端口分别为 11434 和 1234。':'输入密钥后读取模型，或直接填入支持对话的模型 ID。密钥在本机加密保存。生成总结会发送代表记录和随手记节选，可能产生费用。'} 测试只发送固定问候。${adding?'添加后保留其他模型。':'保存相同模型可更新密钥。'}</p>`
+  if(mode!=='rules'){
+    const resetList=()=>{
+      $('#modelNames').replaceChildren()
+      if(!local)$('#apiChoices').hidden=true
+      modal.querySelector('.message').textContent=''
+    }
+    $('#modelId').oninput=()=>{$('#modelAudio').checked=false}
+    $('#apiBase').oninput=()=>{
+      resetList()
+      $('#modelAudio').checked=false
+      $('#modelId').value=''
+      if(!local){$('#secret').value='';$('#secret').placeholder=prev.hasKey&&prev.base===$('#apiBase').value?'已保存，留空沿用当前密钥':'输入该服务商的 API Key'}
+    }
+    if(!local){bindProvider(prev);$('#secret').oninput=resetList}
+  }
   draw()
 }
 function formValues(){
-  return {mode:$('#modelForm').dataset.mode,base:$('#apiBase')?.value,model:$('#modelId')?.value,key:$('#secret')?.value,audio:$('#modelAudio')?.checked===true}
+  return {adding:$('#modelForm').dataset.adding==='1'||($('#modelForm').dataset.mode==='cloud'&&$('#apiBase').value!==engine.base),mode:$('#modelForm').dataset.mode,base:$('#apiBase')?.value,model:$('#modelId')?.value,key:$('#secret')?.value,audio:$('#modelAudio')?.checked===true}
 }
 async function generateSummary(auto=false){
   if(modelJob||view!=='home'||!data.report.count||engine.mode==='rules')return
   const signature=data.report.signature
   if(auto&&generated.has(signature))return
   if(auto)liveBudget--
-  const task={signature,unit,date,hour}
+  const task={signature,unit,date,hour,custom}
   modelJob=task
   updatePanel()
   try{
@@ -228,7 +324,7 @@ function stopModels(){
   if(modelJob){modelJob=null;call('cancelModel',{summary:true}).catch(fail)}
 }
 function liveView(){
-  return !switching&&state&&unit==='live'&&(view==='home'||(view==='history'&&!filters.all))
+  return !switching&&state&&currentPeriod().unit==='live'&&(view==='home'||(view==='history'&&!filters.all))
 }
 async function liveRefresh(){
   if(!liveView()||liveBusy||modelJob||modal.open||document.hidden||view==='history'&&document.activeElement?.id==='query')return
