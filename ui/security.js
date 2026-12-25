@@ -164,14 +164,26 @@ function confirmConnection(r,id,initial={}){
   modal.classList.add('connect-dialog')
   modal.querySelector('[data-do=dismiss].outline').focus()
 }
+function recipeForm(p){
+  const fields=p.fields.map(f=>{
+    const input=f.type==='select'?'<select>'+f.choices.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select>':
+      f.type==='multiline'?'<textarea rows="4" maxlength="20000"></textarea>':
+      '<input type="'+(f.type==='number'?'number':'text')+'" maxlength="20000" step="any">'
+    return '<label>'+esc(f.label)+input+'</label>'
+  }).join('')
+  const explain=p.instruction?'<p class="sub">运行前将确认发送给 '+esc(engine.model||'当前模型')+' 的内容。</p><details><summary>查看工具指令</summary>'+esc(p.instruction)+'</details>':'<p class="sub">在本机计算，输入不会发送给模型。</p>'
+  dialog(p.name,explain+'<div id="recipeForm">'+fields+'</div><label>结果<textarea id="output" readonly></textarea></label>',
+    btn('copyOutput','复制结果','outline')+btn('runForm',p.instruction?'使用模型运行':'运行','primary',p.id))
+  $('#recipeForm').querySelector('input,select,textarea').focus()
+}
 function toolManager(){
   const list=state.plugins
   return heading('工具箱',btn('extraDocker',icon('box')+'临时 Python','outline')+btn('toolHelp',icon('file-json')+'导入 JSON','outline')+btn('composeTool',icon('sparkles')+'用 AI 添加','primary'))+
-    '<p class="muted">在 AI 对话里说「添加一个复制文件到另一个文件夹的工具」或「添加一个先去重再排序的工具」。已有工具清单可直接导入。</p>'+
-    (list.length?'<div class="card tool-addons">'+cardTitle('已安装扩展','<span class="sub">选择同一 ID 的 JSON 清单即可更新</span>')+list.map(p=>{
+    '<p class="muted">用一句话描述输入和结果，AI 会创建可反复使用的工具。例如「做一个按月份备份照片的工具」或「做一个计算折后价的工具」。</p>'+
+    (list.length?'<div class="card tool-addons">'+cardTitle('已安装扩展','<span class="sub">停用后仍保留工具配置</span>')+list.map(p=>{
       const on=state.sources[p.id]?.enabled
-      return '<div class="line">'+badge('','puzzle')+'<div class="grow"><b>'+esc(p.name)+'</b><div class="sub">'+(p.adapter==='file-copy'?'选择文件和目标文件夹，确认后复制，不覆盖同名文件':esc(p.id)+(p.version?' · v'+esc(p.version):''))+'</div></div>'+
-        (p.kind==='source'?btn('nav','配置数据源','outline','plugins'):(on?btn('tool','使用','outline',p.id):'')+btn('toggle',on?'停用':'启用','link',p.id)+(p.adapter==='file-copy'?'':btn('updateTool','更新','link',p.id)))+btn('uninstall','卸载','link danger',p.id)+'</div>'
+      return '<div class="line">'+badge('','puzzle')+'<div class="grow"><b>'+esc(p.name)+'</b><div class="sub">'+(p.summary?esc(p.summary):p.adapter==='file-copy'?'选择文件和目标文件夹，确认后复制，不覆盖同名文件':esc(p.id)+(p.version?' · v'+esc(p.version):''))+'</div></div>'+
+        (p.kind==='source'?btn('nav','配置数据源','outline','plugins'):(on?btn('tool','使用','outline',p.id):'')+btn('toggle',on?'停用':'启用','link',p.id)+(['files','file-copy','form'].includes(p.adapter)?'':btn('updateTool','更新','link',p.id)))+btn('uninstall','卸载','link danger',p.id)+'</div>'
     }).join('')+'</div>':'')+'<h2 class="section">内置工具</h2>'
 }
 

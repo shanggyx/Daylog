@@ -85,3 +85,9 @@ dialog.compact .finger-setup #fingerStatus{margin:6px 0}
 .finger-prompt{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:10px;padding:12px;font-size:13px;line-height:1.6}
 .finger-prompt svg{color:var(--orange);width:24px;height:24px;flex:none}
 .finger-prompt button{flex:none}
+
+#recipeForm{display:grid;gap:12px;margin:16px 0}
+#recipeForm label,#recipeForm+label{display:grid;gap:6px;font-size:13px}
+#recipeForm :is(textarea,input,select),#recipeForm+label textarea{width:100%;min-width:0}
+#recipeForm textarea,#recipeForm+label textarea{height:108px;resize:vertical}
+dialog:has(#recipeForm) details{overflow-wrap:anywhere;font-size:13px;color:var(--muted)}

@@ -1,17 +1,13 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path')
-const {localTool,copyTool,parseTool}=require('../lib/tool-builder.cjs')
+const {wantsTool,copyTool,parseTool}=require('../lib/tool-builder.cjs')
 const {planCopy,copyFile}=require('../lib/transfer.cjs')
 const {ModelService}=require('../lib/model.cjs')
 const {Store}=require('../lib/core.cjs')
 const {identity,changeModel,profiles}=require('../lib/assistant.cjs')
 
-test('only an explicit single file copy tool request installs the fixed local capability',()=>{
-  for(const q of ['帮我生成一个工具到工具箱，这个工具是复制一个文件到另一个文件夹内','添加一个复制文件的工具','/tool 拷贝一个文件到文件夹']){
-    assert.equal(localTool(q),copyTool)
-    assert.equal(localTool(q,'history'),undefined)
-  }
-  for(const q of ['复制文件','添加一个复制文件夹的工具','如何添加复制文件工具','生成一个复制文件名的工具','添加一个复制文件并删除的工具'])assert.equal(localTool(q),undefined)
+test('old file tool stays private, normal messages do not request generation',()=>{
+  for(const q of ['复制文件','如何添加复制文件工具','不要添加复制文件工具'])assert.equal(wantsTool(q),false)
   assert.throws(()=>parseTool(JSON.stringify({adapter:'file-copy',name:'复制文件',from:'x'})))
   assert.throws(()=>require('../lib/plugins.cjs').validate(copyTool))
   assert.throws(()=>require('../lib/tools.cjs').run(copyTool.id,'some path',copyTool),/工具箱/)

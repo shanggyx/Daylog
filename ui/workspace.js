@@ -262,9 +262,11 @@ async function workspaceAction(a,v){
       if(engine.mode==='rules')return modelSettings()
       if(draftsByThread.get('')||chatFiles.get('')?.length||await call('chatDraftRead',{id:''}))return notify('请先处理新对话中的草稿和附件')
       threadId='';chatTarget='auto'
-      saveChatDraft('','添加一个先去重再排序的工具')
+      saveChatDraft('','/tool ')
       await go('chat')
-      $('#chatInput').select()
+      const field=$('#chatInput')
+      field.focus()
+      field.setSelectionRange(field.value.length,field.value.length)
       return
     case 'toggleAlerts':await call('desktopAlerts',!state.desktopAlerts);break
     case 'modelGuide':return call(a,v)
@@ -278,7 +280,7 @@ async function workspaceAction(a,v){
     case 'suggest':{
       if(composerBusy())return
       const field=$('#chatInput')
-      const insert=v==='tool'?'添加一个先去重再排序的工具':v==='today'?'我今天做了什么？请梳理进展和待办。':v==='plan'?'请帮我把这项任务拆成可执行的步骤，列出依赖和风险。\n':'请解释这段代码，并指出可能的错误和改进建议。\n'
+      const insert=v==='tool'?'/tool ':v==='today'?'我今天做了什么？请梳理进展和待办。':v==='plan'?'请帮我把这项任务拆成可执行的步骤，列出依赖和风险。\n':'请解释这段代码，并指出可能的错误和改进建议。\n'
       changeChatText(field,()=>{
         const room=field.maxLength-field.value.length+field.selectionEnd-field.selectionStart
         field.setRangeText(insert.slice(0,room),field.selectionStart,field.selectionEnd,'end')

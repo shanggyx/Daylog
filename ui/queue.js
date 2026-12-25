@@ -218,6 +218,7 @@ async function sendChat(revision,when=0){
   const draft=$('#chatInput').value
   const question=revision?.question||draft.trim()||(files.length?'请分析所附资料，归纳要点。':'')
   if(!question)return notify('请输入一条消息')
+  if(/^\/(tool|新建工具)$/i.test(question))return notify('请在 /tool 后面描述你需要的工具')
   if(list.length>=30)return notify('队列已满，请先处理已有消息')
   const sounds=files.map(soundChoice)
   if(sounds.includes('audio')&&!engine.audio)return notify('请先在「管理模型」中为支持声音的模型开启音频输入，或改用本机转写')

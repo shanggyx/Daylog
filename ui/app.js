@@ -378,12 +378,28 @@ async function act(a,v){
       const errors=result.filter(s=>s.error)
       generated.clear();notify(errors.length?errors.length+' 个来源同步失败，请在数据源查看':'同步完成');break
     }
-    case 'tool':
-      if(state.plugins.some(p=>p.id===v&&p.adapter==='file-copy')){
+    case 'runForm':{
+      const panel=$('#recipeForm'),output=$('#output')
+      const values=[...panel.querySelectorAll('input,textarea,select')].map(input=>input.value)
+      output.value='正在处理…'
+      try{output.value=await call('runForm',{id:v,values})}
+      catch(e){output.value='';if(panel.isConnected&&modal.open)throw e}
+      return
+    }
+    case 'tool':{
+      const p=state.plugins.find(p=>p.id===v)
+      if(p&&!state.sources[v]?.enabled)return notify('请先在工具箱启用该工具')
+      if(p?.adapter==='form')return recipeForm(p)
+      if(['files','file-copy'].includes(p?.adapter)){
         moving=true
         try{
-          const dest=await call('copyFileTool')
-          if(dest)notify('已复制到 '+dest)
+          if(p.source==='folder')notify('请选择文件夹。拾光将检查文件并准备预览。')
+          const result=await call('runFileTool',v)
+          if(result?.to)notify('已复制到 '+result.to)
+          if(result?.text){
+            dialog(p.name,'<textarea id="output" readonly></textarea>',btn('copyOutput','复制结果','outline'))
+            $('#output').value=result.text
+          }
         }finally{moving=false}
         return
       }
@@ -394,6 +410,7 @@ async function act(a,v){
         (v==='uuid'?'':'<textarea id="input" maxlength="100000" placeholder="'+(v==='time'?'留空获取当前时间，或输入时间戳 / 日期':v==='csv'?'第一行为表头，仅支持无引号 CSV':'输入待处理文本')+'"></textarea>')+'<textarea id="output" readonly placeholder="处理结果"></textarea>',btn('copyOutput','复制结果','outline')+btn('run',v==='uuid'?'生成 UUID':'运行','primary'))
       if(v==='uuid'||v==='time')return act('run')
       return $('#input').focus()
+    }
     case 'run':$('#output').value='';$('#output').value=await call('run',{id:activeTool,text:$('#input')?.value||''});return
     case 'copyOutput':return act('copy',$('#output').value)
     case 'addAuto':return startupDialog(await call('autoAdd'))

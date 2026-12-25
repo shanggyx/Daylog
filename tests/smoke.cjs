@@ -374,7 +374,15 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     if(body)messages.push(JSON.parse(body))
     if(body.includes('故障模拟问题')){res.writeHead(503);res.end();return}
     if(body&&messages.at(-1).messages?.[0]?.content?.includes('拾光工具设计器')){
-      const content=JSON.stringify({name:'去重并排序',adapter:'pipeline',steps:['dedupe','sort']})
+      const question=messages.at(-1).messages[1].content
+      const content=JSON.stringify(question.includes('改写邮件')?
+        {name:'改写邮件',adapter:'form',fields:[{label:'正文',type:'multiline'},{label:'风格',type:'select',choices:['正式','轻松']}],instruction:'按照风格改写邮件'}:
+        question.includes('文件统计')?{name:'文件统计',adapter:'files',source:'folder',operation:'stats'}:
+        question.includes('折后价')?
+        {name:'折后价计算',adapter:'form',fields:[{label:'原价',type:'number'},{label:'折扣',type:'number'}],expression:['mul',['field',0],['field',1]]}:
+        question.includes('复制一个文件夹')?{name:'项目目录备份',adapter:'files',source:'folder',operation:'copy'}:
+        question.includes('复制')?{name:'复制文件',adapter:'files',source:'file',operation:'copy'}:
+        {name:'去重并排序',adapter:'pipeline',steps:['dedupe','sort']})
       res.end(JSON.stringify({choices:[{message:{content}}]}))
       return
     }
@@ -431,6 +439,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await until('document.querySelector("#chatInput")')
     await capture('chat-start')
     await click('suggest','tool')
+    await js('$("#chatInput").value+="添加一个先去重再排序的工具"')
     await click('sendChat')
     await until('!activeChat() && document.querySelector(".answer")?.textContent.includes("已添加并启用")')
     assert.ok(await js('!chatEdits.has("") && $(".ask time") && $(".response time")'))
@@ -444,17 +453,55 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await js('$("#chatInput").value="添加一个复制文件的工具"')
     await click('sendChat')
     await until('!activeChat() && $(".exchange:last-child .answer")?.textContent.includes("已有「复制文件」")')
-    assert.equal((await request('state')).plugins.filter(p=>p.adapter==='file-copy').length,1)
-    assert.equal(messages.length,beforeCopy)
+    assert.equal((await request('state')).plugins.filter(p=>p.adapter==='files').length,1)
+    await js('$("#chatInput").value="帮我生成一个工具到工具箱，这个工具是复制一个文件夹到另一个文件夹内"')
+    await click('sendChat')
+    await until('!activeChat() && $(".exchange:last-child .answer")?.textContent.includes("项目目录备份")')
+    await capture('ai-created')
+    await js('$("#chatInput").value="帮我做一个折后价工具，输入原价和折扣"')
+    await click('sendChat')
+    await until('!activeChat() && $(".exchange:last-child .answer")?.textContent.includes("折后价计算")')
+    assert.equal(messages.length,beforeCopy+4)
+    const installed=(await request('state')).plugins
+    const single=installed.find(p=>p.source==='file'),tree=installed.find(p=>p.source==='folder'),calc=installed.find(p=>p.adapter==='form')
+    await js('$(".exchange:last-child [data-do=tool]").click()')
+    await until('$("#recipeForm")')
+    await js('document.querySelectorAll("#recipeForm input").forEach((el,i)=>el.value=i?"0.7":"150")')
+    await click('runForm')
+    await until('$("#output").value==="105"')
+    await capture('ai-form')
+    await click('dismiss')
+    await js('$("#chatInput").value="帮我添加一个文件统计工具"')
+    await click('sendChat')
+    await until('!activeChat() && $(".exchange:last-child .answer")?.textContent.includes("文件统计")')
+    await js('$("#chatInput").value="帮我创建一个改写邮件工具，输入正文和风格"')
+    await click('sendChat')
+    await until('!activeChat() && $(".exchange:last-child .answer")?.textContent.includes("改写邮件")')
+    const extras=(await request('state')).plugins
+    const rewrite=extras.find(p=>p.instruction),stats=extras.find(p=>p.operation==='stats')
     const copyRoot=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'daylog-copy-'))
     const file=path.join(copyRoot,'临时 文件.txt'),folder=path.join(copyRoot,'目标')
     const oldConfirm=dialog.showMessageBox
     try{
       fs.mkdirSync(folder)
       fs.writeFileSync(file,'copy test')
+      await js('$(".exchange:last-child [data-do=tool]").click()')
+      await until('$("#recipeForm select")')
+      await js('$("#recipeForm textarea").value="请确认会议时间";$("#recipeForm select").value="轻松"')
+      let askedToSend=false
+      const calls=messages.length
+      dialog.showMessageBox=async(_,opts)=>{
+        askedToSend=opts.detail.includes('请确认会议时间')&&opts.detail.includes('轻松')
+        return {response:0}
+      }
+      await js('act("runForm","'+rewrite.id+'")')
+      assert.ok(askedToSend)
+      assert.equal(messages.length,calls)
+      await capture('ai-rewrite')
+      await click('dismiss')
       const to=path.join(folder,path.basename(file))
       await click('nav','tools')
-      await until('$("[data-do=tool][data-val=daylog-file-copy]")')
+      await until('$(".tool-addons") && document.body.innerText.includes("项目目录备份")')
       await capture('copy-tool')
       dialog.showOpenDialog=async(_,opts)=>({filePaths:[opts.properties.includes('openFile')?file:folder]})
       let approved=false,asked=0
@@ -463,18 +510,30 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
         asked++
         return {response:approved?1:0}
       }
-      await js('act("tool","daylog-file-copy")')
+      await js('act("tool","'+single.id+'")')
       assert.ok(!fs.existsSync(to))
       approved=true
-      await js('act("tool","daylog-file-copy")')
+      await js('act("tool","'+single.id+'")')
       assert.equal(asked,2)
       for(const item of [file,to])assert.equal(fs.readFileSync(item,'utf8'),'copy test')
+      const source=path.join(copyRoot,'项目 甲')
+      fs.mkdirSync(path.join(source,'a','b'),{recursive:true})
+      fs.writeFileSync(path.join(source,'a','b','hello.txt'),'nested')
+      dialog.showOpenDialog=async()=>({filePaths:[source]})
+      await js('act("tool","'+stats.id+'")')
+      await until('modal.open && $("#output").value.includes("1 个文件")')
+      await click('dismiss')
+      const choices=[source,folder]
+      dialog.showOpenDialog=async()=>({filePaths:[choices.shift()]})
+      dialog.showMessageBox=async(_,opts)=>({response:opts.detail.includes(source)&&opts.detail.includes(folder)?1:0})
+      await js('act("tool","'+tree.id+'")')
+      assert.equal(fs.readFileSync(path.join(folder,'项目 甲','a','b','hello.txt'),'utf8'),'nested')
     }finally{
       dialog.showOpenDialog=priorOpen
       dialog.showMessageBox=oldConfirm
       fs.rmSync(copyRoot,{recursive:true,force:true})
     }
-    await request('uninstall',{id:'daylog-file-copy'})
+    for(const p of [single,tree,calc,stats,rewrite])await request('uninstall',{id:p.id})
     await click('nav','chat')
     await until('$("#chatInput")')
     const created=await js('threadId')

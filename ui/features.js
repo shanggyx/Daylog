@@ -32,7 +32,7 @@ function referenceMenu(){
   for(const [id,cfg] of Object.entries(state.sources)){
     if(!cfg.enabled)continue
     const p=state.plugins.find(p=>p.id===id)
-    if(p?.adapter==='file-copy')continue
+    if(['file-copy','form','files'].includes(p?.adapter))continue
     if(p?.kind==='tool')tools.push(['tool:'+id,p.name])
     else if(cfg.summarize!==false)sources.push(['source:'+id,state.labels[id]||p?.name||id])
   }

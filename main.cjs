@@ -4,7 +4,7 @@ const {Worker}=require('node:worker_threads')
 const {startup}=require('./lib/startup.cjs')
 const {DatabaseSync}=require('node:sqlite')
 const {initialize,warning}=require('./lib/home.cjs')
-const {plan,transfer,planCopy,copyFile}=require('./lib/transfer.cjs')
+const {plan,transfer}=require('./lib/transfer.cjs')
 const {rootFor,copyWorkspace,publish}=require('./lib/storage.cjs')
 const {location}=require('./lib/media.cjs')
 const {Accounts}=require('./lib/accounts.cjs')
@@ -222,25 +222,31 @@ async function saveAttachment(id){
 function reserved(){
   return [process.env.SystemRoot,process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.ProgramData,app.getPath('userData'),accounts.root,app.getAppPath(),path.dirname(process.execPath)]
 }
-async function copyFileTool(generation){
+async function runFileTool(id,generation){
   if(transferring)throw Error('已有文件操作正在进行')
-  const check=async()=>{
-    const {sources,plugins}=await request('state')
-    if(generation!==accounts.generation||accounts.changing||accounts.expired())throw Error('请重新登录')
-    if(!plugins.some(p=>p.adapter==='file-copy'&&sources[p.id]?.enabled))throw Error('请先在工具箱中启用「复制文件」')
-  }
+  const alive=()=>generation===accounts.generation&&!accounts.changing&&!accounts.expired()
   transferring=true
   try{
-    await check()
-    const file=await pick('选择要复制的文件',false,'*')
-    if(!file)return
-    const folder=await pick('选择目标文件夹',true)
-    if(!folder)return
-    const job=planCopy(file,folder,reserved())
-    if(!await confirm('确认复制文件？',job.from+'\n→ '+job.to+'\n保留原文件，不覆盖同名文件。'))return
-    await check()
+    let tool=await request('enabledTool',{id})
+    if(!alive())throw Error('请重新登录')
+    if(tool.adapter==='file-copy')tool=require('./lib/tool-builder.cjs').parseTool('{"name":"复制文件","adapter":"files","source":"file","operation":"copy"}')
+    if(tool.adapter!=='files')throw Error('请选择文件类工具')
+    const {prepare,execute}=require('./lib/file-recipe.cjs')
+    const tree=tool.source==='folder',copy=tool.operation==='copy'
+    const source=await pick(tool.name+' · 选择'+(tree?'源文件夹':'文件'),tree,'*')
+    if(!source||!alive())return
+    const folder=copy?await pick('选择目标文件夹',true):null
+    if(copy&&!folder||!alive())return
+    const job=await prepare(tool,source,folder,reserved())
+    if(!alive())return
+    if(!copy)return {text:job.text}
+    const preview=job.files.slice(0,4).map(f=>f.rel===f.out?f.rel:f.rel+' → '+f.out)
+    const detail=[tool.summary,job.from+' → '+job.to,job.files.length+' 个文件 · '+job.bytes+' 字节',...preview].join('\n')
+    if(!await confirm(tree?'确认复制文件夹？':'确认复制文件？',detail))return
+    await request('enabledTool',{id})
+    if(!alive())return
     const release=center().reserve([job.from,job.to])
-    try{return await copyFile(job,reserved())}finally{release()}
+    try{return {to:await execute(job,alive)}}finally{release()}
   }finally{transferring=false}
 }
 async function moveFolder(arg){
@@ -292,7 +298,7 @@ async function handle(action,arg,generation) {
       if(dir)folders[arg]=dir
       return dir
     }
-    case 'copyFileTool':return copyFileTool(generation)
+    case 'runFileTool':return runFileTool(arg,generation)
     case 'moveFolder':return moveFolder(arg)
     case 'threshold':return request(action,arg)
     case 'storage':{
@@ -458,7 +464,7 @@ async function handle(action,arg,generation) {
     case 'discardEmpty':case 'chatStart':case 'queueList':case 'queuePut':case 'queueDrop':case 'fileChunk':
     case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
     case 'panelWidths':case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
-    case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'cloudModels':case 'localModels':case 'modelTest':case 'cancelModel':
+    case 'runForm':case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'cloudModels':case 'localModels':case 'modelTest':case 'cancelModel':
       return models.run(action,arg)
     case 'mediaBegin':case 'mediaChunk':case 'mediaAbort':case 'omit':case 'includeSource':
       return request(action,arg)
