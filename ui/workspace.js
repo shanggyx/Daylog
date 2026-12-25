@@ -9,10 +9,19 @@ function applyTheme(theme){
   root.style.setProperty('--orange',accents[theme.accent]?.[1]||accents.orange[1])
 }
 darkQuery.addEventListener('change',()=>{if(state)applyTheme(state.theme)})
+let titleRevision=0
+async function currentThreads(){
+  let revision,threads
+  do{
+    revision=titleRevision
+    threads=await call('chatList')
+  }while(revision!==titleRevision)
+  return threads
+}
 async function workspaceData(id){
   if(id==='settings')return call('storage')
   if(id==='center')return call('jobs')
-  const selected=threadId
+  const selected=threadId,revision=titleRevision
   const threads=await call('chatList')
   const active=threads.find(t=>t.id===selected)
   const key=active?.id||''
@@ -20,7 +29,12 @@ async function workspaceData(id){
     const saved=await call('chatDraftRead',{id:key})
     if(!draftsByThread.has(key))draftsByThread.set(key,saved)
   }
-  return {threads,active,intentModel:await call('intentRead'),turns:active?await call('chatRead',{id:selected}):[]}
+  const result={threads,active,intentModel:await call('intentRead'),turns:active?await call('chatRead',{id:selected}):[]}
+  if(revision!==titleRevision){
+    result.threads=await currentThreads()
+    result.active=result.threads.find(t=>t.id===selected)
+  }
+  return result
 }
 function item(title,detail,control){
   return '<div class="setting-row"><div class="grow"><h3>'+title+'</h3><p class="sub">'+detail+'</p></div>'+control+'</div>'
@@ -141,7 +155,25 @@ function syncChatScroll(){
   if(box)box.scrollTop=box.scrollHeight
   filterThreads()
 }
-window.daylog.onDelta(({token,text})=>{
+window.daylog.onDelta(({token,text,titleChanged,title})=>{
+  if(titleChanged){
+    titleRevision++
+    if(view!=='chat')return
+    const thread=workspace.threads?.find(t=>t.id===titleChanged)
+    if(thread)thread.title=title
+    if(workspace.active?.id===titleChanged){
+      workspace.active.title=title
+      const heading=$('.conversation-bar h3')
+      if(heading)heading.textContent=title
+    }
+    const row=$('.thread-row [data-val="'+titleChanged+'"][data-do=selectThread]')
+    if(row){
+      row.title=title
+      row.querySelector('.clip').textContent=title
+      filterThreads()
+    }
+    return
+  }
   const job=[...chatJobs.values()].find(r=>r.token===token)
   if(!job)return
   job.partial+=text

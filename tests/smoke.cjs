@@ -306,13 +306,20 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   await until('document.querySelector("#hour")')
   await click('unit','live')
   await until('document.body.innerText.includes("工作实时摘要")')
-  const messages=[],queueLog=[]
-  let finishQueueReply
+  const messages=[],queueLog=[],titles=[]
+  let finishTitle,finishQueueReply
   const first='帮我整理这周的产品发布计划',second='有哪些风险需要提前处理？'
   const third='根据附件补充验收标准',urgent='先把发布通知写成一段话'
   const server=require('node:http').createServer(async(req,res)=>{
     let body=''
     for await (const chunk of req)body+=chunk
+    if(body&&JSON.parse(body).messages?.[0]?.content?.includes('拾光会话命名器')){
+      titles.push(JSON.parse(body))
+      const content=body.includes('我今天做了什么')?'梳理今日工作进展':'制定产品发布计划'
+      const respond=()=>res.end(JSON.stringify({choices:[{message:{content}}]}))
+      if(body.includes('我今天做了什么')){finishTitle=respond;return}
+      return respond()
+    }
     if(body)messages.push(JSON.parse(body))
     if(body.includes('故障模拟问题')){res.writeHead(503);res.end();return}
     if(body&&messages.at(-1).messages?.[0]?.content?.includes('拾光工具设计器')){
@@ -378,6 +385,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     assert.ok(await js('!chatEdits.has("") && $(".ask time") && $(".response time")'))
     const custom=(await request('state')).plugins.find(p=>p.name==='去重并排序')
     assert.equal(await request('run',{id:custom.id,text:'b\na\nb'}),'a\nb')
+    assert.equal(await js('workspace.active.title'),'创建工具 · 去重并排序')
     const created=await js('threadId')
     await request('chatDelete',{id:created})
     await request('uninstall',{id:custom.id})
@@ -386,10 +394,22 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await click('sendChat')
     await until('document.querySelector("[data-do=copyReply]") && document.querySelector(".answer")?.textContent.includes("接口验证成功")')
     assert.ok(JSON.stringify(messages.at(-1)).includes('实时更新验证'))
+    await until('!activeChat() && $(".conversation-bar h3")?.textContent==="今日活动回顾"')
+    await js('window.beforeTitle=$("#chatInput");beforeTitle.focus();beforeTitle.value="准备继续";beforeTitle.dispatchEvent(new Event("input",{bubbles:true}))')
+    for(let i=0;i<100&&!finishTitle;i++)await new Promise(r=>setTimeout(r,30))
+    finishTitle()
+    await until('$(".conversation-bar h3")?.textContent==="梳理今日工作进展" && $(".thread-row .clip")?.textContent==="梳理今日工作进展"')
+    assert.equal(titles.length,1)
+    assert.ok(await js('beforeTitle===$("#chatInput") && beforeTitle.value==="准备继续" && document.activeElement===beforeTitle'))
+    await capture('chat-auto-title')
+    assert.deepEqual(titles[0].messages.slice(1),[{role:'user',content:'我今天做了什么？'}])
+    await js('$("#threadSearch").value="进展";$("#threadSearch").dispatchEvent(new Event("input",{bubbles:true}))')
+    assert.ok(await js('$(".thread-row:not([hidden])")!==null'))
     await js('document.querySelector("#chatInput").value="继续"')
     await click('sendChat')
     await until('document.querySelectorAll("[data-do=copyReply]").length===2')
     assert.ok(messages.at(-1).messages.some(m=>m.role==='assistant'&&m.content.includes('接口验证成功')))
+    assert.equal(titles.length,1)
     await click('renameChat')
     await js('document.querySelector("#threadTitle").value="今日安排"')
     await click('saveChatName')

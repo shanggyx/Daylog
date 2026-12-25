@@ -311,7 +311,7 @@ async function runChat(id,item,revision){
 async function renderChat(id){
   if(view!=='chat')return
   if(threadId!==id){
-    const threads=await call('chatList')
+    const threads=await currentThreads()
     if(view==='chat'&&threadId!==id&&$('.thread-list')){
       workspace.threads=threads
       paintQueue()

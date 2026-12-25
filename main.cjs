@@ -109,7 +109,7 @@ function center(){
 const originals=new (require('./lib/original.cjs').Originals)(
   id=>request('originalRecord',id),()=>smoke?[]:[accounts.root,app.getPath('userData')],
   g=>!!accounts.user&&accounts.generation===g&&!accounts.changing&&!accounts.expired())
-function detach(){originals.clear();alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
+function detach(){models.stopTitles();originals.clear();alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
 app.on('before-quit',()=>{require('./lib/workbench.cjs').stopPython();detach()})
 let viewer
 async function stopWorkspace(){
