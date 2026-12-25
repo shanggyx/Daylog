@@ -178,7 +178,7 @@ function recipeForm(p){
 }
 function userToolCard(p){
   const on=!!state.sources[p.id]?.enabled
-  const [glyph,tone]=p.adapter==='form'?(p.instruction?['sparkles','#9462d3']:['calculator','#349780']):
+  const [glyph,tone]=p.api===2?['workflow','#9462d3']:p.adapter==='form'?(p.instruction?['sparkles','#9462d3']:['calculator','#349780']):
     ['files','file-copy'].includes(p.adapter)?[({list:'list',stats:'chart-column',rename:'pencil-line',delete:'trash-2',move:'folder-input'})[p.operation]||'files',p.operation==='delete'?'#ce5541':'#ed682e']:['text','#528ae1']
   const summary=p.summary||(p.adapter==='file-copy'?'复制文件，保留原件':p.steps?
     p.steps.map(id=>state.tools.find(t=>t[0]===id)?.[1]).join(' → '):
@@ -188,13 +188,13 @@ function userToolCard(p){
     '<button class="user-tool-main" data-do="tool" data-val="'+esc(p.id)+'" '+(on?'':'disabled')+' title="'+esc((on?'运行':'已停用')+' · '+p.name+'\n'+summary)+'">'+
     badge('',glyph,tone)+'<div class="grow"><h3>'+esc(p.name)+'</h3><div class="sub">'+esc(summary)+'</div></div></button>'+
     '<div class="tool-controls"><button role="switch" aria-checked="'+on+'" class="switch '+(on?'on':'')+'" data-do="toggle" data-val="'+esc(p.id)+'" aria-label="'+esc(p.name)+'" title="'+label+'工具"></button>'+
-    '<span class="sub">'+(on?'已启用':'已停用')+'</span>'+grow+actionIcon('editTool','pencil','编辑工具',p.id)+actionIcon('uninstall','trash-2','卸载工具',p.id)+'</div></article>'
+    '<span class="sub">'+(on?'已启用':'已停用')+'</span>'+grow+(p.api===2?'':actionIcon('composeSteps','workflow','编排步骤',p.id))+actionIcon(p.api===2?'composeSteps':'editTool','pencil','编辑工具',p.id)+actionIcon('uninstall','trash-2','卸载工具',p.id)+'</div></article>'
 }
 function toolManager(){
   const list=state.plugins.filter(p=>p.kind==='tool')
   const sources=state.plugins.filter(p=>p.kind==='source')
-  return heading('工具箱',btn('extraDocker',icon('box')+'临时 Python','outline')+btn('toolHelp',icon('file-json')+'导入 JSON','outline')+btn('newFileTool',icon('folder-plus')+'新建文件工具','outline')+btn('composeTool',icon('sparkles')+'用 AI 添加','primary'))+
-    '<div class="tool-section"><h2>用户工具</h2><span class="sub">'+(list.length?'点击卡片运行，停用后仍可编辑':'新建文件工具、让 AI 添加或导入 JSON')+'</span></div>'+
+  return heading('工具箱',btn('extraDocker',icon('box')+'临时 Python','outline')+btn('toolHelp',icon('file-json')+'导入 JSON','outline')+btn('composeSteps',icon('workflow')+'新建工具','outline')+btn('composeTool',icon('sparkles')+'用 AI 添加','primary'))+
+    '<div class="tool-section"><h2>用户工具</h2><span class="sub">'+(list.length?'点击卡片运行，停用后仍可编辑':'组合多个步骤、让 AI 添加或导入 JSON')+'</span></div>'+
     (list.length?'<div class="toolgrid tool-addons">'+list.map(userToolCard).join('')+'</div>':'')+
     (sources.length?'<h2 class="section">数据源扩展</h2><div class="card">'+sources.map(p=>
       '<div class="line">'+badge('','puzzle')+'<b class="grow">'+esc(p.name)+'</b>'+btn('nav','配置数据源','outline','plugins')+btn('uninstall','卸载','link danger',p.id)+'</div>'

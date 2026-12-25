@@ -262,6 +262,15 @@ async function act(a,v){
       break
     }
     case 'loadOverview':await call('loadSaved',{id:v});generated.clear();break
+    case 'composeSteps':return workflowEditor(v)
+    case 'copyFlow':return copyWorkflow()
+    case 'runWorkflow':return runWorkflow(v)
+    case 'saveFlow':{
+      const name=await call('saveWorkflow',{id:v,...$('#flowEditor').read()})
+      modal.close()
+      notify(name+' 已保存')
+      break
+    }
     case 'newFileTool':return fileToolDialog()
     case 'copyFileSpec':return copyFileSpec()
     case 'pickToolPath':return pickFileLocation(v)
@@ -406,6 +415,7 @@ async function act(a,v){
     case 'tool':{
       const p=state.plugins.find(p=>p.id===v)
       if(p&&!state.sources[v]?.enabled)return notify('请先在工具箱启用该工具')
+      if(p?.adapter==='workflow')return workflowRunDialog(p)
       if(p?.adapter==='form')return recipeForm(p)
       if(['files','file-copy'].includes(p?.adapter))return fileToolDialog(p,true)
       if(v==='transfer')return moveDialog()

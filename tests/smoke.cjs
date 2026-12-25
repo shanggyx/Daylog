@@ -375,7 +375,10 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     if(body.includes('故障模拟问题')){res.writeHead(503);res.end();return}
     if(body&&messages.at(-1).messages?.[0]?.content?.includes('拾光工具设计器')){
       const question=messages.at(-1).messages[1].content
-      const content=JSON.stringify(question.includes('改写邮件')?
+      const content=JSON.stringify(question.includes('去重后统计')?
+        {api:2,kind:'tool',name:'组合统计',inputs:[{id:'raw',type:'multiline',label:'原文'}],steps:[
+          {id:'a',op:'text.dedupe',in:['raw']},{id:'b',op:'text.count',in:['a']},{id:'c',op:'join',in:['a','b']}],output:'c'}:
+        question.includes('改写邮件')?
         {name:'改写邮件',adapter:'form',fields:[{label:'正文',type:'multiline'},{label:'风格',type:'select',choices:['正式','轻松']}],instruction:'按照风格改写邮件'}:
         question.includes('文件统计')?{name:'文件统计',adapter:'files',source:'folder',operation:'stats'}:
         question.includes('折后价')?
@@ -569,6 +572,8 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       await fileRun(stats)
       await until('modal.open && $("#output").value.includes("0 个文件")')
       await click('dismiss')
+      await click('composeSteps')
+      await until('modal.open && $("#flowEditor")')
       await click('newFileTool')
       await until('modal.open && $("#fileEditor")')
       await js('$("#edit-name").value="项目文件清单";for(const [key,v] of [["operation","list"],["source","folder"]]){const el=$("#edit-"+key);el.value=v;el.dispatchEvent(new Event("change",{bubbles:true}))}')
@@ -607,6 +612,33 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       const imported=(await request('state')).plugins.find(p=>p.name==='清单导入')
       assert.equal(imported.format,'detail')
       await request('uninstall',{id:imported.id})
+      await click('composeSteps',tree.id)
+      await until('modal.open && $("#flowEditor [data-key=op]")?.value==="file.copy"')
+      await js('$("#flowEditor [data-wf=add]").click()')
+      assert.equal(await js('$("#flowEditor article:last-of-type [data-key=ref0]").value'),'')
+      await click('dismiss')
+      await click('composeSteps')
+      await until('modal.open && $("#flowEditor")')
+      await js('$("#flowEditor [data-wf=report]").click()')
+      await capture('workflow-builder')
+      await js('$("#flowEditor [data-browse]").click()')
+      await until('$("#flowEditor [data-path]").value.length>0')
+      await click('saveFlow')
+      await until('!modal.open && state.plugins.some(p=>p.api===2)')
+      const reportFlow=(await request('state')).plugins.find(p=>p.api===2)
+      assert.equal(reportFlow.steps.length,4)
+      await click('tool',reportFlow.id)
+      await until('modal.open && $("#flowRun")')
+      assert.equal(await js('$("#flowRun input").value'),source)
+      await click('runWorkflow',reportFlow.id)
+      await until('$("#output")?.value.includes("hello.txt")')
+      assert.equal(await js('$("#output").value.split("个文件").length'),2)
+      await capture('workflow-result')
+      await click('dismiss')
+      await click('composeSteps',reportFlow.id)
+      await until('modal.open && $("#flowEditor [data-key=op]")?.value==="file.list"')
+      await click('dismiss')
+      await request('uninstall',{id:reportFlow.id})
     }finally{
       dialog.showOpenDialog=priorOpen
       dialog.showMessageBox=oldConfirm
@@ -615,6 +647,17 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     for(const p of [single,tree,calc,stats,rewrite])await request('uninstall',{id:p.id})
     await click('nav','chat')
     await until('$("#chatInput")')
+    await js('$("#chatInput").value="帮我添加一个去重后统计并合并结果的工具"')
+    await click('sendChat')
+    await until('!activeChat() && $(".exchange:last-child .answer")?.textContent.includes("组合统计")')
+    const combo=(await request('state')).plugins.find(p=>p.name==='组合统计')
+    await js('$(".exchange:last-child [data-do=tool]").click()')
+    await until('modal.open && $("#flowRun")')
+    await js('$("#flowRun textarea").value="abc\\nabc"')
+    await click('runWorkflow',combo.id)
+    await until('$("#output")?.value.includes("行数 1")')
+    await click('dismiss')
+    await request('uninstall',{id:combo.id})
     const created=await js('threadId')
     await request('chatDelete',{id:created})
     await request('uninstall',{id:custom.id})

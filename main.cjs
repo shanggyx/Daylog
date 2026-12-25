@@ -222,7 +222,7 @@ async function saveAttachment(id){
 function reserved(){
   return [process.env.SystemRoot,process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.ProgramData,app.getPath('userData'),accounts.root,app.getAppPath(),path.dirname(process.execPath)]
 }
-async function runFileTool(arg,generation){
+async function runUserFlow(arg,generation,quick=false){
   if(transferring)throw Error('已有文件操作正在进行')
   const alive=()=>generation===accounts.generation&&!accounts.changing&&!accounts.expired()
   transferring=true
@@ -230,31 +230,68 @@ async function runFileTool(arg,generation){
     const {id,spec}=arg
     const stored=await request('enabledTool',{id})
     if(!alive())throw Error('请重新登录')
+    const wf=require('./lib/workflow.cjs')
+    async function check(){
+      if(!alive()||!require('node:util').isDeepStrictEqual(stored,await request('enabledTool',{id}))||!alive())
+        throw Error('工具或账户已变化，请重试')
+    }
+    let receipt
+    const handlers={
+      async readText(file){
+        await check()
+        return require('./lib/file-recipe.cjs').readText(file,reserved())
+      },
+      async file(tool,paths,n){
+        if(!quick&&tool.operation==='list')tool.rowsOnly=true
+        await check()
+        receipt=await runFileStep(tool,paths,alive,check,quick?'':'步骤 '+(n+1)+' · ')
+        if(!receipt)throw Error('操作已取消')
+        return receipt.to??receipt.text??receipt.message
+      },
+      async model(messages){
+        await check()
+        const text=await models.run('workflowModel',{messages,check})
+        if(!text||!alive())throw Error('已取消或未收到模型结果')
+        return text
+      }
+    }
+    if(!quick){
+      if(stored.adapter!=='workflow'||arg.definitionId!==wf.build(wf.definition(stored)).id)
+        throw Error('工具已变化，请重新打开')
+      return await wf.execute(stored,arg.values,handlers)
+    }
     const preset=stored.adapter==='file-copy'?{adapter:'files',source:'file',operation:'copy'}:stored
     if(preset.adapter!=='files'||spec.adapter!=='files'||spec.source!==preset.source||spec.operation!==preset.operation)
       throw Error('工具已变化，请重新打开')
     const tool=require('./lib/tool-builder.cjs').buildRecipe({...spec,name:stored.name})
+    try{await wf.execute(tool,arg.paths,handlers)}catch(e){
+      if(e.message.endsWith(' · 操作已取消'))return
+      throw e
+    }
+    return receipt
+  }finally{transferring=false}
+}
+async function runFileStep(tool,values,alive,check,prefix){
     const {paths,prepare,execute}=require('./lib/file-recipe.cjs')
-    const {from,parent}=paths(tool,arg.paths,true)
+    const {from,parent}=paths(tool,values,true)
     const blocked=reserved()
     const op=require('./ui/file-schema.js').operations[tool.operation]
     const job=await prepare(tool,from,parent,blocked)
     if(!alive())return
     if(op.effect==='read')return {text:job.text}
     const preview=job.files.slice(0,6).map(f=>f.rel===f.out?f.rel:f.rel+' → '+f.out)
-    const detail=[tool.summary,job.from+' → '+(job.to||'Windows 回收站'),
+    const detail=[prefix+tool.summary,job.from+' → '+(job.to||'Windows 回收站'),
       job.files.length+' 个文件 · '+job.bytes+' 字节',...preview,job.files.length>6?'…':'',
       job.matched?'只处理匹配的文件，保留源目录结构。':op.hint].filter(Boolean).join('\n')
     const scope=job.matched?'筛选出的文件':job.tree?'整个文件夹':'文件'
     if(!await confirm('确认'+(tool.operation==='delete'?'移入回收站 · ':op.label)+scope+'？',detail))return
-    if(!require('node:util').isDeepStrictEqual(stored,await request('enabledTool',{id})))throw Error('工具已修改，请重试')
+    await check()
     if(!alive())return
     const release=center().reserve([job.from,job.to].filter(Boolean))
     try{
       const to=await execute(job,alive,p=>shell.trashItem(p))
-      return {message:to?op.label+'完成 · '+to:'已移入回收站'}
+      return {to,message:to?op.label+'完成 · '+to:'已移入回收站'}
     }finally{release()}
-  }finally{transferring=false}
 }
 async function moveFolder(arg){
   if(transferring)throw Error('已有移动任务正在进行')
@@ -312,7 +349,10 @@ async function handle(action,arg,generation) {
       if(generation===accounts.generation&&!accounts.changing&&!accounts.expired())return selected
       return
     }
-    case 'runFileTool':return runFileTool(arg,generation)
+    case 'workflowCatalog':return require('./lib/workflow.cjs').catalog
+    case 'workflowManifest':return require('./lib/workflow.cjs').compile(arg).flow
+    case 'runWorkflow':return runUserFlow(arg,generation)
+    case 'runFileTool':return runUserFlow(arg,generation,true)
     case 'moveFolder':return moveFolder(arg)
     case 'threshold':return request(action,arg)
     case 'storage':{
@@ -584,6 +624,7 @@ async function handle(action,arg,generation) {
       return auto.list()
     case 'state':{const state=await request('state');if(!state.demo)center();state.browsers=pathsFor.browsers(smoke?{LOCALAPPDATA:app.getPath('userData')}:process.env);return state}
     case 'syncTree':originals.clear();return request(action,arg)
+    case 'readWorkflow':case 'saveWorkflow':
     case 'createFileTool':case 'editTool':case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
       return request(action,arg)
     default:throw Error('不支持的操作')

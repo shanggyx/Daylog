@@ -40,7 +40,7 @@ const fileToolSchema=(()=>{
   function prompt(){
     const choices=Object.entries(params).filter(([,p])=>p.type!=='path').map(([k,p])=>
       k+'('+p.label+'):'+(p.items?p.items.map(v=>v[0]).join('|'):p.type==='extensions'?'扩展名字符串数组':p.type))
-    return '文件工具示例 {"name":"备份目录","adapter":"files","source":"folder","operation":"copy"}。source=file 或 folder。operation 及可选参数如下。'+
+    return '文件步骤示例 {"id":"backup","op":"file.copy","in":["src","dest"],"params":{}}。下列操作名加 file. 前缀，参数放在 params。'+
       Object.entries(operations).map(([key,o])=>key+' '+o.label+' '+(o.common||[]).join(',')+(o.folder?' 文件夹可用 '+o.folder.join(','):'')+(o.matched?' 仅 scope=matched 时可用 '+o.matched.join(','):'')).join('；')+
       '。'+choices.join('；')+'。recursive 默认 true，大小 0 不限。移动和删除文件夹时，涉及筛选必须写 scope=matched，否则为整个目录。只可回收，不能永久删除。路径由用户运行时选择，禁止写入具体路径。'
   }
