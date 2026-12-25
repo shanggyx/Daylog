@@ -541,17 +541,24 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
         fs.writeFileSync(source,'chat copy')
         app.setPath('desktop',copyRoot)
         let asked=0
-        dialog.showMessageBox=async(_,opts)=>{
-          assert.ok(opts.message.includes('复制')&&opts.detail.includes(source)&&opts.detail.includes(target))
-          return {response:asked++}
-        }
+        dialog.showMessageBox=async()=>{asked++;return {response:0}}
         for(const expected of ['已取消','复制完成']){
           await js('$("#chatInput").value="帮我把桌面的 path.txt 复制到 AI-Agent 文件夹下"')
           await click('sendChat')
-          await until('!activeChat() && $(".exchange:last-child .answer")?.textContent.includes("'+expected+'")')
+          await until('$(".copy-preview [data-do=approveCopy]")')
+          assert.ok(!fs.existsSync(path.join(target,'path.txt')))
+          assert.deepEqual(await js('Array.from(document.querySelectorAll(".copy-preview dd"),el=>el.textContent)'),[source,path.join(target,'path.txt')])
+          if(expected==='已取消'){
+            await js('renderChat(threadId)')
+            await until('$(".copy-preview [data-do=declineCopy]")')
+            await js('$("#toast").textContent=""')
+            await capture('inline-copy')
+          }
+          await click(expected==='已取消'?'declineCopy':'approveCopy')
+          await until('!activeChat() && !$(".copy-preview") && $(".exchange:last-child .answer")?.textContent.includes("'+expected+'")')
           assert.equal(fs.existsSync(path.join(target,'path.txt')),expected==='复制完成')
         }
-        assert.equal(asked,2)
+        assert.equal(asked,0)
         assert.equal(fs.readFileSync(path.join(target,'path.txt'),'utf8'),'chat copy')
         assert.equal(fs.readFileSync(source,'utf8'),'chat copy')
         assert.equal(messages.length,calls)
@@ -946,7 +953,8 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     assert.ok(await js(`[...document.querySelectorAll(".exchange time")].every(t=>{
       const parent=t.closest(".turn-actions")
       const r=t.getBoundingClientRect(), buttons=parent.querySelector(".message-tools").getBoundingClientRect()
-      return t===parent.lastElementChild && Math.abs(r.right-parent.getBoundingClientRect().right)<1 &&
+      const adjacent=t.closest('.response')?Math.abs(r.left-buttons.right-5)<1:Math.abs(r.right-parent.getBoundingClientRect().right)<1
+      return t===parent.lastElementChild && adjacent &&
         (buttons.right<=r.left || buttons.bottom<=r.top || r.bottom<=buttons.top)
     })`))
     assert.ok(await js('!$(".timing-detail").getClientRects().length && !replyTiming({})'))

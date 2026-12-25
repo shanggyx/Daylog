@@ -385,6 +385,7 @@ async function act(a,v){
       break
     }
     case 'generate':return generateSummary()
+    case 'approveCopy':case 'declineCopy':return decideCopy(v,a==='approveCopy')
     case 'cancelModel':stopModels();updatePanel();return
     case 'liveToggle':
       if(liveBudget){stopModels();updatePanel();return}

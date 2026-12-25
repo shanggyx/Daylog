@@ -115,6 +115,45 @@ function releaseView(){
     <h2>${esc(r.title)}</h2>${[['features','新增功能','plus-circle'],['fixes','问题修复','check-circle-2']].map(([key,t,ic])=>'<h3 class="flex">'+icon(ic)+t+'</h3><ul>'+r[key].map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>').join('')}</section>`).join('')+'</div>'
 }
 function providerId(){return JSON.stringify([engine.mode,engine.base,engine.model])}
+function copyPreviewMarkup(job){
+  const p=job.copyPreview
+  if(!p)return ''
+  const bytes=p.bytes.toLocaleString('zh-CN')+' 字节'
+  const files=p.tree?'<details><summary>'+p.count+' 个文件 · '+bytes+'</summary>'+
+    p.examples.map(name=>'<div>'+esc(name)+'</div>').join('')+
+    (p.count>p.examples.length?'<div>仅展示前 '+p.examples.length+' 项</div>':'')+'</details>':''
+  return `<section class="copy-preview" aria-label="确认复制">
+    <div class="copy-heading">${icon('files')}<strong>要复制这个${p.tree?'文件夹':'文件'}吗？</strong>${p.tree?'':'<span>'+bytes+'</span>'}</div>
+    <dl><dt>从</dt><dd>${esc(p.from)}</dd><dt>到</dt><dd>${esc(p.to)}</dd></dl>
+    ${files}
+    <div class="copy-footer"><span>保留原件，遇到同名项会停止。</span>
+      ${job.copyDecision?'<span role="status">'+(job.copyDecision==='approve'?'正在复制…':'正在取消…')+'</span>':
+        '<div>'+btn('declineCopy','取消','outline',p.key)+btn('approveCopy','确认复制','primary',p.key)+'</div>'}
+    </div>
+  </section>`
+}
+function paintCopyPreview(job){
+  if(view!=='chat'||job!==activeChat()||$('#chatInput')?.dataset.thread!==job.id)return
+  const out=$('#streamText')
+  if(!out)return
+  const box=$('.messages'),stick=box.scrollHeight-box.scrollTop-box.clientHeight<80
+  $('#processing').textContent='拾光本机 · 用户工具'
+  out.innerHTML=copyPreviewMarkup(job)
+  draw()
+  if(stick)box.scrollTop=box.scrollHeight
+}
+async function decideCopy(key,approved){
+  const job=activeChat()
+  if(!job||job.cancelled||job.copyDecision||job.copyPreview?.key!==key)return
+  job.copyDecision=approved?'approve':'decline'
+  paintCopyPreview(job)
+  try{await call('decideCopy',{key,token:job.token,approved})}
+  catch(e){
+    job.copyDecision=null
+    paintCopyPreview(job)
+    throw e
+  }
+}
 function chatView(){
   const {threads,active,turns}=workspace
   const current=active?.id||''
@@ -131,7 +170,7 @@ function chatView(){
     <section class="conversation card">
     <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${active?actionIcon('extraCopyThread','link','复制会话链接',current):''}${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
     <div class="messages">${(waiting&&activeChat().before?turns.filter(t=>t.num<activeChat().before):turns).map(turnMarkup).join('')}
-    ${waiting?'<div class="ask"><div class="question">'+esc(activeChat().question)+'</div><div class="turn-actions pending-time">'+messageTime(activeChat().sentAt,'发送')+'</div></div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(activeChat().partial)+'</div></div>':''}
+    ${waiting?'<div class="ask"><div class="question">'+esc(activeChat().question)+'</div><div class="turn-actions pending-time">'+messageTime(activeChat().sentAt,'发送')+'</div></div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">'+(activeChat().copyPreview?'拾光本机 · 用户工具':'正在准备回复')+'</span></div><div id="streamText" class="answer">'+(copyPreviewMarkup(activeChat())||esc(activeChat().partial))+'</div></div>':''}
     ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可以问工作进展，也可以拖入文档、图片、音频或视频。':'连接本地模型或云端 API，开始第一段对话。'}</p>
     <div class="flex">${ready?btn('suggest','今天做了什么？','outline','today')+btn('suggest','拆解任务','outline','plan')+btn('suggest','添加工具','outline','tool'):btn('modelSettings',icon('settings-2')+'配置模型','outline')}</div></div>`:''}
     </div>
@@ -155,7 +194,7 @@ function syncChatScroll(){
   if(box)box.scrollTop=box.scrollHeight
   filterThreads()
 }
-window.daylog.onDelta(({token,text,titleChanged,title})=>{
+window.daylog.onDelta(({token,text,titleChanged,title,copyPreview})=>{
   if(titleChanged){
     titleRevision++
     if(view!=='chat')return
@@ -176,6 +215,11 @@ window.daylog.onDelta(({token,text,titleChanged,title})=>{
   }
   const job=[...chatJobs.values()].find(r=>r.token===token)
   if(!job)return
+  if(copyPreview){
+    job.copyPreview=copyPreview
+    paintCopyPreview(job)
+    return
+  }
   job.partial+=text
   if(job.id!==threadId||view!=='chat'||$('#chatInput')?.dataset.thread!==job.id)return
   const out=$('#streamText')

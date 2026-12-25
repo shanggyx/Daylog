@@ -222,18 +222,30 @@ async function saveAttachment(id){
 function reserved(){
   return [process.env.SystemRoot,process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.ProgramData,app.getPath('userData'),accounts.root,app.getAppPath(),path.dirname(process.execPath)]
 }
-async function chatCopy(copy,generation,signal){
+const copyApprovals=new (require('./lib/copy-approvals.cjs').CopyApprovals)()
+async function chatCopy(copy,generation,signal,token){
   const dirs=smoke?{desktop:app.getPath('desktop')}:pathsFor.personalFolders(app)
   const values=await require('./lib/tool-router.cjs').locate(copy,dirs,smoke?[]:await request('desktopRoots'))
   signal.throwIfAborted()
   if(!values)return '已匹配'+copy.name+'，未能唯一确定源或目标，请点击下方工具选择路径。'
-  const result=await runUserFlow({id:copy.id,values},generation,false,{definition:copy.definition,signal})
+  const result=await runUserFlow({id:copy.id,values},generation,false,{definition:copy.definition,signal,token,generation})
   return result?'已通过'+copy.name+'复制完成。\n\n'+result:'已取消'+copy.name+'，未复制。'
 }
 async function runUserFlow(arg,generation,quick=false,chat=null){
   if(transferring)throw Error('已有文件操作正在进行')
   const alive=()=>generation===accounts.generation&&!accounts.changing&&!accounts.expired()
-  transferring=true
+  // A waiting conversation must not block other conversations or closing the app.
+  let ownsTransfer=!chat
+  if(ownsTransfer)transferring=true
+  async function confirmCopy(job){
+    if(job.tool.operation!=='copy')throw Error('请重新选择复制工具')
+    const approved=await copyApprovals.ask(chat,job,delta=>win.webContents.send('daylog-delta',delta))
+    chat.signal.throwIfAborted()
+    if(!approved)return false
+    if(transferring)throw Error('已有文件操作正在进行')
+    ownsTransfer=transferring=true
+    return true
+  }
   try{
     const {id,spec}=arg
     const stored=await request('enabledTool',{id})
@@ -257,7 +269,7 @@ async function runUserFlow(arg,generation,quick=false,chat=null){
       async file(tool,paths,n){
         if(!quick&&tool.operation==='list')tool.rowsOnly=true
         await check()
-        receipt=await runFileStep(tool,paths,alive,check,quick?'':'步骤 '+(n+1)+' · ')
+        receipt=await runFileStep(tool,paths,alive,check,quick?'':'步骤 '+(n+1)+' · ',chat?confirmCopy:null)
         if(!receipt)throw Error('操作已取消')
         return receipt.to??receipt.text??receipt.message
       },
@@ -289,9 +301,9 @@ async function runUserFlow(arg,generation,quick=false,chat=null){
       throw e
     }
     return receipt
-  }finally{transferring=false}
+  }finally{if(ownsTransfer)transferring=false}
 }
-async function runFileStep(tool,values,alive,check,prefix){
+async function runFileStep(tool,values,alive,check,prefix,confirmCopy){
     const {paths,prepare,execute}=require('./lib/file-recipe.cjs')
     const {from,parent}=paths(tool,values,true)
     const blocked=reserved()
@@ -304,7 +316,8 @@ async function runFileStep(tool,values,alive,check,prefix){
       job.files.length+' 个文件 · '+job.bytes+' 字节',...preview,job.files.length>6?'…':'',
       job.matched?'只处理匹配的文件，保留源目录结构。':op.hint].filter(Boolean).join('\n')
     const scope=job.matched?'筛选出的文件':job.tree?'整个文件夹':'文件'
-    if(!await confirm('确认'+(tool.operation==='delete'?'移入回收站 · ':op.label)+scope+'？',detail))return
+    const approved=confirmCopy?await confirmCopy(job):await confirm('确认'+(tool.operation==='delete'?'移入回收站 · ':op.label)+scope+'？',detail)
+    if(!approved)return
     await check()
     if(!alive())return
     const release=center().reserve([job.from,job.to].filter(Boolean))
@@ -539,7 +552,8 @@ async function handle(action,arg,generation) {
     case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
     case 'panelWidths':case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
     case 'rulesPreview':case 'rulesSave':return request(action,arg)
-    case 'chatSend':return models.run(action,{...arg,runCopy:(copy,signal)=>chatCopy(copy,generation,signal)})
+    case 'decideCopy':return copyApprovals.answer(arg,generation)
+    case 'chatSend':return models.run(action,{...arg,runCopy:(copy,signal)=>chatCopy(copy,generation,signal,arg.token)})
     case 'rulesSuggest':case 'runForm':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'cloudModels':case 'localModels':case 'modelTest':case 'cancelModel':
       return models.run(action,arg)
     case 'mediaBegin':case 'mediaChunk':case 'mediaAbort':case 'omit':case 'includeSource':
@@ -722,8 +736,9 @@ app.whenReady().then(async()=>{
       try{accounts.saveForReopen()}catch{console.warn('下次启动需要手动登录')}
     }
   })
-  win.webContents.on('did-start-loading',()=>originals.clear())
-  win.webContents.on('render-process-gone',()=>originals.clear())
+  for(const event of ['did-start-loading','render-process-gone','destroyed']){
+    win.webContents.on(event,()=>{originals.clear();copyApprovals.cancelAll()})
+  }
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',(e,url)=>{if(url!==win.webContents.getURL())e.preventDefault()})
   const sendSize=()=>win.webContents.send('daylog-size',win.isMaximized())
