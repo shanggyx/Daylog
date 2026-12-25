@@ -239,6 +239,15 @@ async function moveFolder(arg){
 }
 async function handle(action,arg,generation) {
   switch(action) {
+    case 'visitRead':case 'visitOpen':case 'visitPreview':{
+      const href=await request('browserVisit',{id:arg?.id})
+      if(generation!==accounts.generation||accounts.changing||accounts.expired())throw Error('请重新登录')
+      if(action==='visitRead')return href
+      if(!href||href!==arg.href)throw Error('网址已变更，请重新查看记录')
+      if(action==='visitPreview')return require('./lib/web-visit.cjs').preview(href)
+      if(!smoke)await shell.openExternal(href)
+      return true
+    }
     case 'originalOpen':return originals.open(arg,generation)
     case 'originalRead':return originals.read(arg)
     case 'originalClose':originals.close(arg);return
@@ -469,15 +478,16 @@ async function handle(action,arg,generation) {
       const prior=typeof arg==='string'?null:connection
       if(typeof arg!=='string'&&(!prior?.paths||arg?.key!==prior.key||prior.generation!==generation||Date.now()>prior.expires))throw Error('选择已过期，请重新添加')
       const id=prior?.id||arg
-      if(!['folder','git'].includes(id))throw Error('无效类型')
-      const picked=await dialog.showOpenDialog(win,{title:id==='git'?'选择 Git 仓库根目录（可多选）':'选择文件夹（可多选）',properties:['openDirectory','multiSelections']})
+      if(id!=='folder')throw Error('无效类型')
+      const picked=await dialog.showOpenDialog(win,{title:'选择文件夹（可多选）',properties:['openDirectory','multiSelections']})
       if(picked.canceled||!picked.filePaths.length||generation!==accounts.generation)return
       const paths=[...new Set([...(prior?.paths||[]),...picked.filePaths])]
       const plan=recursive=>request('planRoots',{type:id,paths,recursive})
-      const tree=await plan(true),top=id==='folder'?await plan(false):tree
+      const tree=await plan(true),top=await plan(false)
+      const repos=(await request('planRoots',{type:'git',paths,recursive:false})).accepted
       if(generation!==accounts.generation)return
-      connection={id,paths,tree,top,key:require('node:crypto').randomUUID(),generation,expires:Date.now()+300000}
-      return {key:connection.key,tree,top,name:id==='git'?'Git 仓库':'文件夹',roots:true}
+      connection={id,paths,tree,top,repos,key:require('node:crypto').randomUUID(),generation,expires:Date.now()+300000}
+      return {key:connection.key,tree,top,repos,name:'文件夹',roots:true}
     }
     case 'enable':{
       if(arg.id==='code')throw Error('该来源已停用')
@@ -498,7 +508,7 @@ async function handle(action,arg,generation) {
             options=[pathsFor.selectedSource(id,[chosen],0)]
           }
           file=options[0]
-        }else if(['folder','git'].includes(id))throw Error('请使用添加文件夹或添加仓库')
+        }else if(['folder','git'].includes(id))throw Error('请使用添加文件夹')
         else if(plugin?.kind==='source') file=await pick('选择数据文件')
         if(!file)return
         if(owner!==accounts.generation)throw Error('请在当前账户重新选择来源')
@@ -511,8 +521,9 @@ async function handle(action,arg,generation) {
       const c=connection;connection=null
       if(!c||(arg?.key||arg)!==c.key||c.generation!==accounts.generation||Date.now()>c.expires)throw Error('连接请求已过期')
       if(c.paths){
-        const paths=(arg.recursive===false?c.top:c.tree).accepted
-        const keys=await request('connectRoots',{type:c.id,paths,recursive:arg.recursive})
+        const paths=arg.files===false?[]:(arg.recursive===false?c.top:c.tree).accepted
+        const repos=c.repos.filter((_,i)=>Array.isArray(arg.repos)&&arg.repos.includes(i))
+        const keys=await request('connectRoots',{type:c.id,paths,repos,recursive:arg.recursive!==false})
         if(arg.sync)return Promise.all(keys.map(id=>request('syncOne',{id})))
         return
       }
@@ -529,7 +540,7 @@ async function handle(action,arg,generation) {
     case 'autoRemove':
       if(await confirm('取消此应用的登录自启？',arg))auto.remove(arg)
       return auto.list()
-    case 'state':{const state=await request('state');if(!state.demo)center();return state}
+    case 'state':{const state=await request('state');if(!state.demo)center();state.browsers=pathsFor.browsers(smoke?{LOCALAPPDATA:app.getPath('userData')}:process.env);return state}
     case 'syncTree':originals.clear();return request(action,arg)
     case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
       return request(action,arg)

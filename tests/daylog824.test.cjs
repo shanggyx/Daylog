@@ -26,6 +26,8 @@ test('root plans distinguish path components, both nesting orders, batches and t
   assert.equal(connectRoots({},'folder',[a,b],false).keys.length,2)
   if(process.platform==='win32')assert.equal(planRoots(next,'folder',[a.toLowerCase()],true).accepted.length,0)
   for(const dir of [a,b,c])fs.mkdirSync(path.join(dir,'.git'))
+  assert.equal(planRoots({},'git',[a,b,c]).accepted.length,0)
+  for(const dir of [a,b,c])require('node:child_process').execFileSync('git',['-C',dir,'init','-q'],{windowsHide:true})
   assert.equal(connectRoots({},'git',[a,b,c],true).keys.length,3)
   assert.deepEqual(planRoots({git:{path:a}},'git',[a,c]).accepted,[c])
 })

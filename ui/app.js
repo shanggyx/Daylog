@@ -222,7 +222,7 @@ async function act(a,v){
     case 'moreRoots':{
       const result=await call('addRoot',{key:v})
       if(result&&modal.open&&modal.querySelector('[data-do="moreRoots"]')?.dataset.val===v)
-        confirmConnection(result,$('#recursiveRoots')?'folder':'git',{tree:$('#recursiveRoots')?.checked,sync:$('#syncRoots').checked})
+        confirmConnection(result,'folder',{files:$('#collectFiles')?.checked,repos:[...modal.querySelectorAll('.repo-choice:checked')].map(b=>b.nextElementSibling.textContent),tree:$('#recursiveRoots')?.checked,sync:$('#syncRoots').checked})
       return
     }
     case 'addRoot':{
@@ -236,7 +236,7 @@ async function act(a,v){
       return
     }
     case 'authorizeSource':{
-      const result=await call('connectSource',$('#syncRoots')?{key:v,sync:$('#syncRoots').checked,recursive:!!$('#recursiveRoots')?.checked}:$('#sourceProfile')?{key:v,index:Number($('#sourceProfile').value)}:v)
+      const result=await call('connectSource',$('#syncRoots')?{key:v,files:$('#collectFiles')?.checked!==false,repos:[...modal.querySelectorAll('.repo-choice:checked')].map(b=>Number(b.value)),sync:$('#syncRoots').checked,recursive:!!$('#recursiveRoots')?.checked}:$('#sourceProfile')?{key:v,index:Number($('#sourceProfile').value)}:v)
       generated.clear();modal.close()
       const failed=Array.isArray(result)?result.filter(s=>s.error).length:0
       notify(Array.isArray(result)?'同步成功 '+(result.length-failed)+' 个来源'+(failed?'，失败 '+failed+' 个，请在管理来源中查看':''):'已连接，按需点击同步')

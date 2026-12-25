@@ -89,16 +89,61 @@ async function saveWithFiles(){
   resetRoutes();date=homeDate();unit='day'
   return go('home',false)
 }
+async function visitDialog(r){
+  const web=state.sources[r.source],meta='<p class="muted">'+esc(r.name)+' · '+new Date(r.ts).toLocaleString('zh-CN')+'</p>'
+  dialog(r.title,meta+'<div id="visitLoading" class="sub">正在读取网址…</div>')
+  const anchor=$('#visitLoading')
+  let href
+  try{href=await call('visitRead',{id:r.id})}
+  catch(e){anchor.textContent=e.message||'请重新加载浏览记录';return}
+  if(!modal.open||!anchor.isConnected)return
+  const open='<button class="tiny" id="visitOpen" title="在默认浏览器打开" aria-label="在默认浏览器打开">'+icon('arrow-up-right')+'</button>'
+  const legacy='<p class="sub">旧副本只保存了域名。'+(web?.enabled?'重新同步后按原访问记录匹配网址。':'请先在「数据源」连接或恢复 '+esc(r.name)+'，再同步历史。')+'</p>'
+  const preview='<div class="visit-card"><div class="flex"><b>网页预览</b>'+grow+'<button class="outline" id="visitPreview">'+icon('globe')+'加载预览</button></div><div class="sub" id="visitSummary" role="status">点击后访问原网站，仅提取公开标题和摘要，不带浏览器 Cookie。</div></div>'
+  dialog(r.title,meta+'<div class="visit-url flex"><span class="grow" dir="ltr">'+esc(href||r.detail)+'</span>'+(href?open:'')+'</div>'+
+    (!href?legacy:href.includes('REDACTED')?'<p class="sub">敏感参数已遮蔽，预览已停用。此链接可能需要重新登录。</p>':preview)+
+    (r.disabled?'<p class="sub">来源已排除，当前不参与总结。</p>':r.omitted?'<p class="sub">此记录不参与总结。</p>':''),
+    (!r.disabled?btn('omit',r.omitted?'恢复总结':'排除总结','outline',r.id):'')+
+    (href?btn('copy',icon('link')+'复制网址','outline',href):web?.enabled?'<button id="visitRecover" class="primary">同步并补全网址</button>':'')+
+    btn('copy',icon('copy')+'复制内容','outline',r.title+'\n'+(href||r.detail)))
+  const args={id:r.id,href},recover=$('#visitRecover'),load=$('#visitPreview')
+  if(href)$('#visitOpen').onclick=()=>call('visitOpen',args).catch(fail)
+  if(load)load.onclick=async()=>{
+    const summary=$('#visitSummary')
+    load.disabled=true
+    summary.textContent='正在读取网页…'
+    try{
+      const result=await call('visitPreview',args)
+      summary.textContent=[result.title,result.summary].filter(Boolean).join('\n')
+      load.hidden=true
+    }catch(e){summary.textContent=e.message;load.disabled=false;load.textContent='重试'}
+  }
+  if(recover)recover.onclick=async()=>{
+    recover.disabled=true
+    recover.textContent='同步中…'
+    try{
+      const result=await call('syncOne',{id:r.source})
+      generated.clear()
+      await render()
+      if(!modal.open||!recover.isConnected)return
+      if(result.error)throw Error(result.error)
+      const link=await call('visitRead',{id:r.id})
+      if(!modal.open||!recover.isConnected)return
+      if(!link)throw Error('同步完成，但原浏览记录中没有找到这次访问。')
+      await visitDialog(r)
+    }catch(e){if(modal.open&&recover.isConnected)fail(e)}
+    finally{recover.disabled=false;recover.textContent='同步并补全网址'}
+  }
+}
 function detailDialog(r){
+  if(!state.demo&&['chrome','edge'].includes(r.source))return visitDialog(r)
   if(!state.demo&&rootType(r.source)==='folder')return originalDialog(r)
-  const canLink=['chrome','edge'].includes(r.source)&&/^https?:\/\//.test(r.detail)
   const media=(r.attachments||[]).map(file=>'<div class="saved-file">'+preview({...file,type:file.mime},'daylog-media://local/'+sessionInfo.generation+'/'+file.id)+btn('saveAttachment',icon('download')+'另存为','outline',file.id)+'</div>').join('')
   dialog(r.title,`<p class="muted">${esc(r.name)} · ${new Date(r.ts).toLocaleString('zh-CN')}</p>
     <pre>${esc(r.detail||r.title)}</pre>${media}
     ${r.disabled?'<p class="sub">来源已排除，当前不参与总结。</p>':r.omitted?'<p class="sub">此记录不参与总结。</p>':''}`,
     (r.source==='note'&&!state.demo?btn('removeNote','删除','danger',r.id):'')+
     (!state.demo&&!r.disabled?btn('omit',r.omitted?'恢复总结':'排除总结','outline',r.id):'')+
-    (canLink?btn('copy',icon('link')+'复制网址','outline',r.detail):'')+
     btn('copy',icon('copy')+'复制内容','outline',r.title+'\n'+r.detail))
   modal.querySelectorAll('.saved-file').forEach((node,index)=>{
     const img=node.querySelector('img')

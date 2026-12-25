@@ -98,3 +98,13 @@ dialog.connect-dialog label:has(input[type=checkbox]){display:flex;align-items:c
 dialog.connect-dialog label input[type=checkbox]{display:inline-block;width:16px;height:16px;flex:none;accent-color:var(--orange);margin:0}
 .connect-dialog [data-do=moreRoots]{margin:8px 0 0;color:var(--orange);font-size:14px}
 .connect-dialog #rootSkipped:not(:empty){font-size:13px;color:var(--ink);border-left:3px solid var(--orange);padding:5px 12px;background:var(--soft);user-select:text}
+
+.repo-options,.visit-card,.visit-url{padding:14px 16px;margin:14px 0;border:1px solid var(--line);border-radius:12px}
+.repo-options{max-height:22vh;overflow:auto;overflow-wrap:anywhere}
+.repo-options .sub{margin-left:12px}
+.visit-url{background:var(--soft);align-items:flex-start;gap:12px}
+.visit-url span,#visitSummary{user-select:text;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.65;max-height:22vh;overflow:auto}
+.visit-url button{color:var(--orange);flex:none}
+#visitSummary{margin-top:10px}
+#visitPreview[hidden]{display:none}
+dialog.connect-dialog:has(#syncRoots) .actions{position:sticky;bottom:-24px;background:var(--surface);padding:12px 0;margin-top:12px}
