@@ -570,7 +570,7 @@ async function handle(action,arg,generation) {
       return auto.list()
     case 'state':{const state=await request('state');if(!state.demo)center();state.browsers=pathsFor.browsers(smoke?{LOCALAPPDATA:app.getPath('userData')}:process.env);return state}
     case 'syncTree':originals.clear();return request(action,arg)
-    case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
+    case 'editTool':case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
       return request(action,arg)
     default:throw Error('不支持的操作')
   }

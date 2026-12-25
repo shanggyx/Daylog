@@ -176,15 +176,29 @@ function recipeForm(p){
     btn('copyOutput','复制结果','outline')+btn('runForm',p.instruction?'使用模型运行':'运行','primary',p.id))
   $('#recipeForm').querySelector('input,select,textarea').focus()
 }
+function userToolCard(p){
+  const on=!!state.sources[p.id]?.enabled
+  const [glyph,tone]=p.adapter==='form'?(p.instruction?['sparkles','#9462d3']:['calculator','#349780']):
+    ['files','file-copy'].includes(p.adapter)?['folder-input','#ed682e']:['text','#528ae1']
+  const summary=p.summary||(p.adapter==='file-copy'?'复制文件，保留原件':p.steps?
+    p.steps.map(id=>state.tools.find(t=>t[0]===id)?.[1]).join(' → '):
+    [p.trim&&'去空白',p.unique&&'去重',p.sort&&'排序',p.prefix&&'添加前缀',p.suffix&&'添加后缀'].filter(Boolean).join(' · ')||'逐行处理文本')
+  const label=on?'停用':'启用'
+  return '<article class="card user-tool">'+
+    '<button class="user-tool-main" data-do="tool" data-val="'+esc(p.id)+'" '+(on?'':'disabled')+' title="'+esc((on?'运行':'已停用')+' · '+p.name+'\n'+summary)+'">'+
+    badge('',glyph,tone)+'<div class="grow"><h3>'+esc(p.name)+'</h3><div class="sub">'+esc(summary)+'</div></div></button>'+
+    '<div class="tool-controls"><button role="switch" aria-checked="'+on+'" class="switch '+(on?'on':'')+'" data-do="toggle" data-val="'+esc(p.id)+'" aria-label="'+esc(p.name)+'" title="'+label+'工具"></button>'+
+    '<span class="sub">'+(on?'已启用':'已停用')+'</span>'+grow+actionIcon('editTool','pencil','编辑工具',p.id)+actionIcon('uninstall','trash-2','卸载工具',p.id)+'</div></article>'
+}
 function toolManager(){
-  const list=state.plugins
+  const list=state.plugins.filter(p=>p.kind==='tool')
+  const sources=state.plugins.filter(p=>p.kind==='source')
   return heading('工具箱',btn('extraDocker',icon('box')+'临时 Python','outline')+btn('toolHelp',icon('file-json')+'导入 JSON','outline')+btn('composeTool',icon('sparkles')+'用 AI 添加','primary'))+
-    '<p class="muted">用一句话描述输入和结果，AI 会创建可反复使用的工具。例如「做一个按月份备份照片的工具」或「做一个计算折后价的工具」。</p>'+
-    (list.length?'<div class="card tool-addons">'+cardTitle('已安装扩展','<span class="sub">停用后仍保留工具配置</span>')+list.map(p=>{
-      const on=state.sources[p.id]?.enabled
-      return '<div class="line">'+badge('','puzzle')+'<div class="grow"><b>'+esc(p.name)+'</b><div class="sub">'+(p.summary?esc(p.summary):p.adapter==='file-copy'?'选择文件和目标文件夹，确认后复制，不覆盖同名文件':esc(p.id)+(p.version?' · v'+esc(p.version):''))+'</div></div>'+
-        (p.kind==='source'?btn('nav','配置数据源','outline','plugins'):(on?btn('tool','使用','outline',p.id):'')+btn('toggle',on?'停用':'启用','link',p.id)+(['files','file-copy','form'].includes(p.adapter)?'':btn('updateTool','更新','link',p.id)))+btn('uninstall','卸载','link danger',p.id)+'</div>'
-    }).join('')+'</div>':'')+'<h2 class="section">内置工具</h2>'
+    '<div class="tool-section"><h2>用户工具</h2><span class="sub">'+(list.length?'点击卡片运行，停用后仍可编辑':'用 AI 描述需求，或导入 JSON 工具清单')+'</span></div>'+
+    (list.length?'<div class="toolgrid tool-addons">'+list.map(userToolCard).join('')+'</div>':'')+
+    (sources.length?'<h2 class="section">数据源扩展</h2><div class="card">'+sources.map(p=>
+      '<div class="line">'+badge('','puzzle')+'<b class="grow">'+esc(p.name)+'</b>'+btn('nav','配置数据源','outline','plugins')+btn('uninstall','卸载','link danger',p.id)+'</div>'
+    ).join('')+'</div>':'')+'<h2 class="section">内置工具</h2>'
 }
 
 function fingerprintSetting(){

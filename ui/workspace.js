@@ -141,7 +141,7 @@ function chatView(){
       <div id="threadLinks"></div><div id="chatFiles"></div>
       ${chatEditor(current,composerBusy())}
       ${chatControls()}
-      <p class="sub attachment-help"><button id="draftStatus" data-do="retryDraft" ${!activeChat()&&unsavedDrafts.has(current)?'':'disabled'}>${draftLabel(current)}</button> 每条最多 9 个附件 · 排队附件加密保存，草稿附件仅本次保留</p>
+      <p class="sub attachment-help"><span>每条最多 9 个附件 · 排队附件加密保存，草稿附件仅本次保留</span><button id="draftStatus" data-do="retryDraft" ${!activeChat()&&unsavedDrafts.has(current)?'':'disabled'}>${draftLabel(current)}</button></p>
     </div></section>
   </div>`
 }

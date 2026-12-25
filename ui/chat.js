@@ -1,8 +1,9 @@
 'use strict'
 let mdOpen=false,previewOpen=true,previewTimer,commandIndex=0,commandList=[],jumpTo=0
-const draftWrites=new Map(),unsavedDrafts=new Set()
+const draftWrites=new Map(),draftIndicators=new Map(),unsavedDrafts=new Set()
 function draftLabel(id){
   if(unsavedDrafts.has(id))return '未保存，请重试'
+  if(draftIndicators.has(id))return ''
   if(draftWrites.has(id))return '保存中…'
   return draftsByThread.get(id)?'草稿已保存':''
 }
@@ -22,6 +23,12 @@ function saveChatDraft(id,text){
   unsavedDrafts.delete(id)
   const write=call('chatDraft',{id,text})
   draftWrites.set(id,write)
+  // Persist every edit immediately. Only debounce the visual feedback.
+  clearTimeout(draftIndicators.get(id))
+  draftIndicators.set(id,setTimeout(()=>{
+    draftIndicators.delete(id)
+    drawDraftLabel(id)
+  },350))
   drawDraftLabel(id)
   write.then(()=>{
     if(draftWrites.get(id)!==write)return
@@ -31,6 +38,8 @@ function saveChatDraft(id,text){
   },err=>{
     if(draftWrites.get(id)!==write)return
     draftWrites.delete(id)
+    clearTimeout(draftIndicators.get(id))
+    draftIndicators.delete(id)
     unsavedDrafts.add(id)
     drawDraftLabel(id)
     notify('草稿未保存 · '+err.message)

@@ -262,6 +262,13 @@ async function act(a,v){
       break
     }
     case 'loadOverview':await call('loadSaved',{id:v});generated.clear();break
+    case 'editTool':return editToolDialog(v)
+    case 'saveTool':{
+      const name=await call('editTool',{id:v,spec:readToolEdit()})
+      modal.close()
+      notify(name+' 已保存')
+      break
+    }
     case 'installTool':case 'updateTool':{
       const name=await call(a,{id:v})
       if(name&&modal.open)modal.close()

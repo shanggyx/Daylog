@@ -28,7 +28,31 @@ dialog.connect-dialog{width:min(468px,90vw);padding:24px;border-radius:18px}
 .data-hint{display:flex;align-items:flex-start;gap:9px;margin:15px 0;color:var(--muted);line-height:1.75;font-size:13px}
 .data-hint svg{margin-top:3px;color:#32946c;flex:none}
 .connect-dialog .actions{border-top:1px solid var(--line);padding-top:18px}
-.tool-addons .line{gap:10px}
+.tool-section{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;margin:0 0 14px}
+.tool-addons+h2.section{margin-top:30px}
+.toolgrid .user-tool{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.toolgrid .user-tool-main{width:100%;flex:1;align-items:center;border-radius:14px 14px 0 0;background:transparent}
+.user-tool-main:disabled{opacity:.65}
+.user-tool-main:focus-visible{outline-offset:-3px}
+.user-tool-main h3,.user-tool-main .sub{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.user-tool-main .sub{margin-top:3px}
+.tool-controls{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);margin:0 14px;padding:7px 0}
+.tool-controls .tiny{padding:5px;color:var(--muted)}
+.tool-controls .tiny:hover{color:var(--mark)}
+.tool-controls .switch{margin-right:2px}
+.tool-editor{display:grid;gap:14px}
+.tool-editor label{display:grid;gap:6px;min-width:0}
+.tool-editor :is(input,select,textarea){min-width:0;width:100%;margin:0}
+.tool-editor textarea{height:96px;resize:vertical}
+.tool-editor .tool-choice{display:flex;align-items:center;gap:7px}
+.tool-choice input{width:auto}
+.tool-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tool-editor [hidden]{display:none}
+.tool-editor .field-row{display:grid;grid-template-columns:20px minmax(0,1fr) 116px;align-items:center;gap:8px;margin-bottom:8px}
+.field-row textarea{grid-column:2/-1}
+.tool-editor .tool-row-actions{display:flex;align-items:center;gap:10px}
+.tool-editor summary{cursor:pointer}
+.tool-editor details{overflow-wrap:anywhere}
 
 
 dialog .saved-models,.settings-card .saved-models{max-height:none;overflow:visible}
@@ -91,3 +115,5 @@ dialog.compact .finger-setup #fingerStatus{margin:6px 0}
 #recipeForm :is(textarea,input,select),#recipeForm+label textarea{width:100%;min-width:0}
 #recipeForm textarea,#recipeForm+label textarea{height:108px;resize:vertical}
 dialog:has(#recipeForm) details{overflow-wrap:anywhere;font-size:13px;color:var(--muted)}
+
+.field-row>select:only-of-type:last-child{grid-column:2/-1}
