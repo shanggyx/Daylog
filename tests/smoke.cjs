@@ -373,6 +373,12 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     }
     if(body)messages.push(JSON.parse(body))
     if(body.includes('故障模拟问题')){res.writeHead(503);res.end();return}
+    if(body&&messages.at(-1).messages?.[0]?.content?.includes('拾光离线规则编辑器')){
+      const input=JSON.parse(messages.at(-1).messages[1].content)
+      const content=JSON.stringify({...input.rules,summaryTemplate:'工作回顾 · {记录数} 条 · {重点}',maxSources:1})
+      res.end(JSON.stringify({choices:[{message:{content}}]}))
+      return
+    }
     if(body&&messages.at(-1).messages?.[0]?.content?.includes('拾光工具设计器')){
       const question=messages.at(-1).messages[1].content
       const content=JSON.stringify(question.includes('去重后统计')?
@@ -438,6 +444,32 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     assert.equal(messages.length,3)
     await js('delete document.hidden')
     await click('liveToggle')
+    await click('modelSettings')
+    await click('engineTab','rules')
+    await until('$("#ruleExample")?.textContent.includes("示例周报")')
+    await js('$("#ruleText").value="{}";$("#ruleText").dispatchEvent(new Event("input"))')
+    await until('$("#ruleStatus").textContent.includes("缺少字段")')
+    await js('$("#ruleDefault").click();$("#ruleGoal").value="改成工作回顾，只列一个来源";$("#ruleGoal").dispatchEvent(new Event("input"))')
+    await capture('offline-rules')
+    await js('$("#ruleAsk").click()')
+    await until('$("#ruleAccept")')
+    assert.ok(!JSON.stringify(messages.at(-1)).includes('实时更新验证'))
+    assert.equal(await js('JSON.parse($("#ruleText").value).maxSources'),2)
+    await capture('offline-assist')
+    await js('$("#ruleAccept").click()')
+    await until('$("#ruleExample").textContent.includes("工作回顾")')
+    await js('$("#rulePeriod").click()')
+    await until('!$("#ruleExample").textContent.includes("模拟数据") && $("#ruleExample").textContent.includes("工作回顾")')
+    assert.equal((await request('state')).offlineRules.maxSources,2)
+    await click('saveRulesOnly')
+    await until('!modal.open && $(".hero p")?.textContent.includes("工作回顾")')
+    assert.ok(await js('engine.model==="test-local" && markdown().includes("工作回顾")'))
+    await click('modelSettings')
+    await click('engineTab','rules')
+    assert.equal(await js('JSON.parse($("#ruleText").value).maxSources'),1)
+    await js('$("#ruleDefault").click()')
+    await click('saveRulesOnly')
+    await until('!modal.open && !$(".hero p")?.textContent.includes("工作回顾")')
     await click('nav','chat')
     await until('document.querySelector("#chatInput")')
     await capture('chat-start')
@@ -1273,6 +1305,14 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     assert.ok(await js('!document.querySelector("dialog .saved-models")'))
     await click('saveModel')
     await until('!document.querySelector("dialog").open && !document.querySelector(".ai-result")')
+    await click('modelSettings')
+    await until('modal.open && $("#ruleProvider")')
+    await js('$("#ruleProvider").value=modelKey(profilesCache.find(p=>p.model==="test-local"));$("#ruleProvider").dispatchEvent(new Event("change"));$("#ruleGoal").value="摘要改成工作回顾";$("#ruleGoal").dispatchEvent(new Event("input"));$("#ruleAsk").click()')
+    await until('$("#ruleDecline")')
+    await js('$("#ruleDecline").click()')
+    assert.ok(await js('engine.mode==="rules" && JSON.parse($("#ruleText").value).maxSources===2'))
+    assert.deepEqual(await request('modelGet'),{mode:'rules'})
+    await click('dismiss')
   }finally{server.close()}
   await click('unit','day')
   await until('document.body.innerText.includes("工作日报")')

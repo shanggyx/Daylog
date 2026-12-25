@@ -518,7 +518,8 @@ async function handle(action,arg,generation) {
     case 'discardEmpty':case 'chatStart':case 'queueList':case 'queuePut':case 'queueDrop':case 'fileChunk':
     case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
     case 'panelWidths':case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
-    case 'runForm':case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'cloudModels':case 'localModels':case 'modelTest':case 'cancelModel':
+    case 'rulesPreview':case 'rulesSave':return request(action,arg)
+    case 'rulesSuggest':case 'runForm':case 'chatSend':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'cloudModels':case 'localModels':case 'modelTest':case 'cancelModel':
       return models.run(action,arg)
     case 'mediaBegin':case 'mediaChunk':case 'mediaAbort':case 'omit':case 'includeSource':
       return request(action,arg)

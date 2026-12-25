@@ -1,6 +1,6 @@
 # 拾光 Daylog
 
-Windows x64 本地个人工作台，版本 0.8.33。首次启动请先创建本机账户。记住密码后，正常关闭再打开可直接进入主界面。
+Windows x64 本地个人工作台，版本 0.8.34。首次启动请先创建本机账户。记住密码后，正常关闭再打开可直接进入主界面。
 
 [下载 Windows 版本](https://github.com/shanggyx/Daylog/releases/latest) · [历史版本](https://github.com/shanggyx/Daylog/releases)
 
@@ -29,9 +29,9 @@ Windows x64 本地个人工作台，版本 0.8.33。首次启动请先创建本�
 
 ## 安装与启动
 
-**首次安装或删除程序后重装**请从 [最新发布](https://github.com/shanggyx/Daylog/releases/latest) 下载 `Daylog-Setup-0.8.33-x64.exe`。它包含 Electron 运行环境、依赖和本版全部应用代码，无需安装旧版。免安装使用 `portable-x64.zip`，请完整解压。`Daylog-App` 仅供已有客户端更新，其内容是本版应用代码，复用本机匹配的运行环境，无须逐版打补丁。安装程序不包含个人数据，删除工作区后重装无法恢复已删除的数据。
+**首次安装或删除程序后重装**请从 [最新发布](https://github.com/shanggyx/Daylog/releases/latest) 下载 `Daylog-Setup-0.8.34-x64.exe`。它包含 Electron 运行环境、依赖和本版全部应用代码，无需安装旧版。免安装使用 `portable-x64.zip`，请完整解压。`Daylog-App` 仅供已有客户端更新，其内容是本版应用代码，复用本机匹配的运行环境，无须逐版打补丁。安装程序不包含个人数据，删除工作区后重装无法恢复已删除的数据。
 
-- 下载并双击 `Daylog-Setup-0.8.33-x64.exe`，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Daylog`。也可以另选新的或空的目录。安装位置与存储设置相互独立。
+- 下载并双击 `Daylog-Setup-0.8.34-x64.exe`，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Daylog`。也可以另选新的或空的目录。安装位置与存储设置相互独立。
 - 无需安装开发环境即可启动。首次使用可离线记笔记、浏览历史、使用本地工具。AI 对话需自行配置模型，未连接任何应用时不会读取个人历史。
 - 连接 Chrome 或 Edge 时请核对配置和路径，也可手动选择浏览器的 `History` 文件。VS Code 数据源已停用，旧副本保留在原加密库中，不再加载、同步或参与总结。
 - Git 与 T3 Code 是可选组件。自定义安装位置可在 Windows 用户环境变量中将 `DAYLOG_GIT_EXE` 设为 git.exe 绝对路径，将 `DAYLOG_T3_DIR` 设为 T3 Code 的安装目录，完全退出拾光再重开。
@@ -153,6 +153,12 @@ Windows x64 本地个人工作台，版本 0.8.33。首次启动请先创建本�
 在「设置 → 外观与模型 → 语言模型 → 添加 API 模型」选择 [OpenAI · GPT](https://platform.openai.com/api-keys)、[Google · Gemini](https://aistudio.google.com/apikey)、DeepSeek 或自定义兼容接口。输入对应服务商的 API Key，点击「读取模型」选择支持 Chat Completions 的模型，或手填 ID。测试连接后点「添加并使用」，原配置仍可切换。模型列表取决于账号权限，测试与使用可能计费。
 
 更新过期的 API Key 时，打开「模型设置 → 云端 API」，点目标模型旁的「更换密钥」。输入新密钥，可先测试连接，再点「保存密钥」。更新其他模型不会切换当前模型。
+
+在「设置 → 模型设置 → 离线规则」可以直接编辑 JSON，或选择已保存的本地模型、云端 API，让 AI 生成修改建议。例如输入「优先显示随手记，摘要列出三个来源，每日保留两条重点」。对照修改前后的值，点击「应用到草稿」并预览，再决定是否保存。只会向辅助模型提交规则与修改要求，不附带活动记录或预览。使用云端模型前会确认，可能产生 API 费用。
+
+- 「仅保存规则」会更新本机概览和 Markdown，保留当前模型。「保存并启用离线」会同时把工作模式切换为离线。已经离线时也可以单独选择辅助模型。
+- 摘要句式和每项重点由 `summaryTemplate`、`itemTemplate` 控制。展开「字段说明与可用占位符」查看格式。按来源展开的标题数与每日回顾分别由 `titlesPerSource`、`dailyHighlights` 控制。设 `dailyHighlights` 为 0 可关闭每日回顾。
+- 默认用模拟数据即时校验和预览。「预览当前时段」在本机读取选定范围的参与总结记录，不同步来源。修改展示规则不会改变来源权限或云端总结的取样。
 
 从左侧「AI 对话」进入。首次使用请点「配置模型」，选择本地模型或云端 API 并保存。默认离线规则仅用于总结。Enter 发送，Shift + Enter 换行。可新建、按标题搜索、改名、删除会话，复制回复与代码，或在生成时停止。支持流式回复以及兼容接口的普通 JSON 回复。
 

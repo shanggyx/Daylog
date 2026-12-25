@@ -272,6 +272,10 @@ function modelSettings(add=false,mode=engine.mode){
 function engineTab(mode,adding=false){
   for(const b of modal.querySelectorAll('[data-do=engineTab]'))b.classList.toggle('sel',b.dataset.val===mode)
   modal.scrollTop=0
+  modal.querySelector('[data-do=saveRulesOnly]')?.remove()
+  const saveButton=modal.querySelector('[data-do=saveModel]')
+  saveButton.disabled=false
+  saveButton.classList.replace('outline','primary')
   const listing=mode==='cloud'&&!adding
   modal.querySelector('[data-do=testModel]').hidden=mode==='rules'||listing
   modal.querySelector('[data-do=saveModel]').hidden=listing
@@ -290,7 +294,8 @@ function engineTab(mode,adding=false){
     return
   }
   if(adding)modal.querySelector('.actions').insertAdjacentHTML('afterbegin',btn('cloudList','返回列表','link'))
-  $('#modelForm').innerHTML=mode==='rules'?'<p>在本机按时间与来源生成摘要，不请求任何模型服务。保存后启用离线规则，已保存的本地和云端模型仍可在各自的标签中管理。</p>':
+  if(mode==='rules')return showRuleEditor(form)
+  $('#modelForm').innerHTML=
     `${local?'':providerFields(prev)}
     <label>接口地址 · OpenAI 兼容<input id="apiBase" value="${esc(prev.base||(local?'http://127.0.0.1:11434/v1':'https://api.openai.com/v1'))}" spellcheck="false"></label>
     ${local?'':'<label>API Key<input id="secret" type="password" autocomplete="off"></label><select id="apiChoices" aria-label="可用模型" hidden></select>'}
@@ -318,6 +323,7 @@ function engineTab(mode,adding=false){
 }
 function formValues(){
   const {editId,adding}=$('#modelForm').dataset
+  if($('#modelForm').dataset.mode==='rules')return {mode:'rules',rulesText:$('#ruleText').value}
   if(editId)return {editId,key:$('#secret').value,audio:$('#modelAudio').checked}
   return {adding:adding==='1',mode:$('#modelForm').dataset.mode,base:$('#apiBase')?.value,model:$('#modelId')?.value,key:$('#secret')?.value,audio:$('#modelAudio')?.checked===true}
 }

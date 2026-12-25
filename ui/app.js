@@ -112,7 +112,7 @@ function reports(){
     ${r.sources.map(g=>`<div class="flex recap-item">${badge(g.id)}<div class="grow"><b>${esc(g.name)} · ${g.count} 条</b>
       <div class="prose muted">${g.titles.map(t=>'• '+esc(t)).join('\n')}</div></div>${btn('periodHistory','查看记录'+icon('chevron-right'),'link',g.id)}</div>`).join('')}</details>
       ${r.daily.length?'<h2 class="section">每日回顾</h2><div class="card">'+r.daily.map(b=>`<div class="flex recap-item"><span class="time">${b.date}　${b.count} 条</span><div class="grow prose">${esc(b.highlights.join('、'))}</div>${unit==='custom'?'':btn('onDay','查看'+icon('chevron-right'),'link',b.date)}</div>`).join('')+'</div>':''}
-      <p class="sub section">按本地自然日统计，周一为每周第一天。每个来源展示最近 3 个不同标题。</p>`
+      <p class="sub section">按本地自然日统计，周一为每周第一天。每个来源展示最近 ${r.titlesPerSource} 个不同标题。</p>`
 }
 function toolkit(){
   const all=[['transfer','移动文件夹','folder-input','指定位置，由 Windows 完成移动'],['startup','开机自启','power','选择登录时启动的应用'],...state.tools]
@@ -367,6 +367,12 @@ async function act(a,v){
       catch(e){if(current())throw e;return}
       if(current())notify('连接成功，模型已返回文字')
       return
+    }
+    case 'saveRulesOnly':{
+      await call('rulesSave',$('#ruleText').value)
+      modal.close()
+      await render()
+      return notify('已保存离线规则，当前模型保持不变')
     }
     case 'saveModel':{
       const values=formValues()
