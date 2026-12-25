@@ -1030,6 +1030,10 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await until(expr)
   }
   await showOriginal('图片 #1.png','$(".orig-content img")?.naturalWidth===320')
+  await js('$(".photo-bar [title=更多操作]").click();$(".photo-view").style.height="95%"')
+  await js('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))')
+  assert.ok(await js('!$(".photo-menu").hidden'))
+  await js('$(".photo-bar [title=更多操作]").click();$(".photo-view").style.height=""')
   await capture('original-image')
   const point=await js('(()=>{const r=$(".photo-canvas").getBoundingClientRect();return {x:Math.round(r.left+r.width/2+40),y:Math.round(r.top+r.height/2)}})()')
   const photoBounds='$(".photo-canvas img").getBoundingClientRect()'

@@ -77,11 +77,12 @@ function mountPhoto(img,{file,read,save,more=[],cleanup}={}){
     if(focus)area.focus({preventScroll:true})
   }
   function layout(){
-    closeMenu()
     if(!current()||!img.naturalWidth||!area.clientWidth||!area.clientHeight)return
     pose??=new PhotoPose(img.naturalWidth,img.naturalHeight)
     pose.resize(area.clientWidth,area.clientHeight)
     paint()
+    // The initial ResizeObserver delivery can follow a click on a just-loaded image.
+    if(!menu.hidden)positionMenu(menu.offsetLeft,menu.offsetTop)
   }
   function stop(){
     if(drag&&area.hasPointerCapture(drag.id))area.releasePointerCapture(drag.id)
@@ -146,11 +147,14 @@ function mountPhoto(img,{file,read,save,more=[],cleanup}={}){
     if(!pose)return
     stop()
     menu.hidden=false;toggle.setAttribute('aria-expanded','true')
-    menu.style.maxHeight=area.clientHeight+'px'
+    positionMenu(x,y)
     menu.scrollTop=0
+    menu.firstChild.focus({preventScroll:true})
+  }
+  function positionMenu(x,y){
+    menu.style.maxHeight=area.clientHeight+'px'
     menu.style.left=Math.max(0,Math.min(x,root.clientWidth-menu.offsetWidth))+'px'
     menu.style.top=Math.max(0,Math.min(y,area.clientHeight-menu.offsetHeight))+'px'
-    menu.firstChild.focus({preventScroll:true})
   }
   const toggle=btn('ellipsis','更多操作',()=>{
     if(menu.hidden)show(toggle.offsetLeft,area.clientHeight)
