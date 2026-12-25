@@ -131,7 +131,7 @@ function chatView(){
     <section class="conversation card">
     <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${active?actionIcon('extraCopyThread','link','复制会话链接',current):''}${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
     <div class="messages">${(waiting&&activeChat().before?turns.filter(t=>t.num<activeChat().before):turns).map(turnMarkup).join('')}
-    ${waiting?'<div class="question">'+esc(activeChat().question)+'</div><div class="turn-actions pending-time">'+messageTime(activeChat().sentAt,'发送')+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(activeChat().partial)+'</div></div>':''}
+    ${waiting?'<div class="ask"><div class="question">'+esc(activeChat().question)+'</div><div class="turn-actions pending-time">'+messageTime(activeChat().sentAt,'发送')+'</div></div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(activeChat().partial)+'</div></div>':''}
     ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可以问工作进展，也可以拖入文档、图片、音频或视频。':'连接本地模型或云端 API，开始第一段对话。'}</p>
     <div class="flex">${ready?btn('suggest','今天做了什么？','outline','today')+btn('suggest','拆解任务','outline','plan')+btn('suggest','添加工具','outline','tool'):btn('modelSettings',icon('settings-2')+'配置模型','outline')}</div></div>`:''}
     </div>

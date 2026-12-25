@@ -64,16 +64,16 @@ function turnMarkup(t){
   const model=t.provider?JSON.parse(t.provider)[2]:'拾光助手'
   const op=(a,g,l)=>actionIcon(a,g,l,t.num)
   return `<article class="exchange" data-turn="${t.num}">
-    <div class="ask${sent||versions?'':' undated'}">
-      <div class="question"><div class="formatted"></div>${fileActions(t)}</div>
-      <div class="turn-actions"><div class="message-tools">${op('copyQuestion','copy','复制问题')+op('editTurn','pencil','编辑并生成新版本')}</div>${sent}${versions}</div>
+    <div class="ask">
+      <div class="question"><div class="question-content"><div class="formatted"></div>${fileActions(t)}</div>${versions}</div>
+      <div class="turn-actions"><div class="message-tools">${op('copyQuestion','copy','复制问题')+op('editTurn','pencil','编辑并生成新版本')}</div>${sent}</div>
     </div>
     <div class="response">
       <div class="assistant-label">${icon('sparkles')}<span class="clip">${esc(model)}${t.label?' · '+esc(t.label):''}</span>${t.excluded?'<small>已排除上下文</small>':''}</div>
       <div class="answer formatted"></div>
-      <div class="turn-actions">${messageTime(t.created,'回复完成')}<div class="message-tools">
+      <div class="turn-actions"><div class="message-tools">
         ${op('copyReply','copy','复制回答')+op('retryTurn','refresh-cw','换模型或重新生成')+op('forkTurn','git-fork','从此处分支到新对话')+op('excludeTurn',t.excluded?'eye':'eye-off',t.excluded?'恢复上下文':'从上下文排除此轮')}
-      ${replyTiming(t)}${t.label==='工具箱'?btn('nav','打开工具箱','link','tools'):''}</div></div>
+      ${replyTiming(t)}${t.label==='工具箱'?btn('nav','打开工具箱','link','tools'):''}</div>${messageTime(t.created,'回复完成')}</div>
     </div></article>`
 }
 function threadRows(threads,current){
@@ -93,8 +93,8 @@ function chatEditor(current,waiting){
 }
 // On hybrid Windows devices touch can be available even when hover is supported.
 document.addEventListener('pointerdown',e=>{
-  const selected=['touch','pen'].includes(e.pointerType)?e.target.closest('.exchange .ask,.exchange .response'):null
-  document.querySelector('.exchange .touch-tools')?.classList.remove('touch-tools')
+  const selected=['touch','pen'].includes(e.pointerType)?e.target.closest('.messages .ask,.exchange .response'):null
+  document.querySelector('.messages .touch-tools')?.classList.remove('touch-tools')
   selected?.classList.add('touch-tools')
 })
 // A reply can finish mid-keystroke. Preserve the live editor, IME composition and selection.

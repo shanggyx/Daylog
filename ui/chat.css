@@ -22,29 +22,26 @@
 .exchange{scroll-margin-top:12px}
 .exchange+.exchange{margin-top:12px}
 .turn-actions{flex-wrap:wrap;gap:5px;margin-top:2px;min-height:28px}
-.turn-actions time{white-space:nowrap;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.turn-actions time{visibility:hidden;white-space:nowrap;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.response .turn-actions time{margin-inline-start:auto}
 .ask{width:fit-content;max-width:85%;margin-left:auto}
-.ask:not(.undated) .question{max-width:100%}
-.ask .turn-actions,.pending-time{justify-content:flex-end}
-.ask .turn-actions:has(.versions){margin-right:-5px}
+.ask .question{max-width:100%}
+.ask .turn-actions{justify-content:flex-end}
 .message-tools{display:flex;flex-wrap:wrap;align-items:center;gap:2px;opacity:0;pointer-events:none;transition:opacity .1s}
+/* Keep the clock independent of the last reply's persistent actions. */
+:is(.ask,.response):is(:hover,.touch-tools)>.turn-actions time{visibility:visible}
 :is(.ask,.response):is(:hover,.touch-tools,:has(:focus-visible,:popover-open)) .message-tools,
 .exchange:last-of-type .response .message-tools{opacity:1;pointer-events:auto}
-@media(hover:none) and (pointer:coarse){.message-tools{opacity:1;pointer-events:auto}}
 @media(prefers-reduced-motion:reduce){.message-tools{transition:none}}
-/* Older turns only recorded completion. Keep their question actions beside the bubble. */
-.ask.undated{display:flex;max-width:100%;flex-direction:row-reverse;align-items:center;gap:6px}
-.ask.undated .turn-actions{flex:none}
-.ask.undated .question{margin:0;min-width:0;max-width:calc(100% - 66px)}
-.ask.undated+.response{margin-top:12px}
 .versions,.assistant-label small{font-size:12px;font-weight:400;color:var(--muted)}
-.conversation .turn-actions .tiny{width:28px;height:28px;padding:0;flex:none}
-.turn-actions .tiny svg{width:15px;height:15px}
-.turn-actions .tiny:is(:hover,:focus-visible),.conversation-bar .tiny:hover,.thread-row .pin:hover{color:var(--mark);background:var(--soft)}
+.conversation :is(.turn-actions,.versions) .tiny{width:28px;height:28px;padding:0;flex:none}
+:is(.turn-actions,.versions) .tiny svg{width:15px;height:15px}
+:is(.turn-actions,.versions) .tiny:is(:hover,:focus-visible),.conversation-bar .tiny:hover,.thread-row .pin:hover{color:var(--mark);background:var(--soft)}
 .turn-actions .link{margin:0 0 0 5px;padding:2px 6px}
 .conversation .response{margin:2px 0 0}
-.versions{gap:2px;font-variant-numeric:tabular-nums}
-.versions:before{content:"";width:1px;height:13px;margin-inline:5px;background:var(--line)}
+.question:has(.versions){display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding-right:6px}
+.question-content{min-width:0;max-width:100%}
+.versions{flex:none;margin-inline-start:auto;gap:2px;border-radius:8px;background:var(--surface);font-variant-numeric:tabular-nums;user-select:none}
 .timing-detail{position-area:right;position-try-fallbacks:top,bottom;inset:auto;margin:0 6px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);box-shadow:0 3px 14px #0002;font-size:12px;font-variant-numeric:tabular-nums}
 .formatted{font:inherit;line-height:1.7;white-space:normal;overflow-wrap:anywhere;min-width:0}
 .formatted.plain{white-space:pre-wrap}

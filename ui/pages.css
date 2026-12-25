@@ -1,6 +1,14 @@
 #credentials select{width:100%;margin-top:6px}
 .job-options:has(>label:only-child){grid-template-columns:1fr}
-.period-row{margin:-6px 0 18px;flex-wrap:wrap}
+.period-row{margin:-6px 0 18px;flex-wrap:wrap;--period-height:36px}
+.period-row :is(.units,.dates,.outline){height:var(--period-height)}
+.period-row .units button,.period-row .dates>*{height:100%;padding-block:0;font-size:13px;line-height:normal}
+.period-row .dates{font-variant-numeric:tabular-nums}
+.period-row .dates input[type=date],.period-row #hour{height:100%;padding-block:0;line-height:normal;background:transparent}
+.period-row #hour{border-left:1px solid var(--line);border-radius:0;padding-left:9px}
+.period-row .dates :is(input,select):focus-visible{outline:2px solid var(--orange);outline-offset:-1px}
+.period-row .dates input::-webkit-datetime-edit{padding:0}
+.period-row .dates input::-webkit-calendar-picker-indicator{cursor:pointer;margin:0 3px 0 0}
 .period-row .link{padding:5px;color:var(--mark)}
 .bar .outline,.filter-meta .outline{background:var(--surface);border-color:var(--line)}
 .filter-meta{margin-bottom:12px;flex-wrap:wrap}

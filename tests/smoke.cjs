@@ -339,6 +339,22 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   await until('document.body.innerText.includes("工作年报")')
   await click('unit','hour')
   await until('document.querySelector("#hour")')
+  const alignedPeriod=()=>js(`(()=>{
+    const box=selector=>$(selector).getBoundingClientRect()
+    const a=box('.period-row .units'),b=box('.dates')
+    return a.height===b.height && Math.abs(a.y-b.y)<1 &&
+      ['#date','#hour','.dates button','.units button'].every(sel=>{
+        const c=box(sel)
+        return Math.abs(c.y+c.height/2-b.y-b.height/2)<1&&c.height===b.height-6
+      })
+  })()`)
+  assert.ok(await alignedPeriod())
+  await click('periodHistory')
+  await until('$(".filter-meta + .period-row #hour")')
+  assert.ok(await alignedPeriod())
+  await capture('aligned-hours')
+  await click('nav','home')
+  await until('$(".hero")&&$("#hour")')
   await click('unit','live')
   await until('document.body.innerText.includes("工作实时摘要")')
   const messages=[],queueLog=[],titles=[]
@@ -633,7 +649,12 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await js('$("#toast").textContent=""')
     await capture('chat-version')
     assert.ok(await js('Math.abs($(".versions").getBoundingClientRect().right-$(".exchange:last-child .question").getBoundingClientRect().right)<=6'))
-    assert.ok(await js('Math.abs($(".response time").getBoundingClientRect().left-$(".answer").getBoundingClientRect().left)<=6'))
+    assert.ok(await js(`[...document.querySelectorAll(".exchange time")].every(t=>{
+      const parent=t.closest(".turn-actions")
+      const r=t.getBoundingClientRect(), buttons=parent.querySelector(".message-tools").getBoundingClientRect()
+      return t===parent.lastElementChild && Math.abs(r.right-parent.getBoundingClientRect().right)<1 &&
+        (buttons.right<=r.left || buttons.bottom<=r.top)
+    })`))
     assert.ok(await js('!$(".timing-detail").getClientRects().length && !replyTiming({})'))
     assert.ok(await js('document.querySelectorAll(".exchange time[datetime]").length===4 && $(".ask time").title.includes("发送")'))
     const layout=()=>js('Array.from(document.querySelectorAll(".exchange time,.versions,.answer"),el=>[el.offsetLeft,el.offsetTop,el.offsetHeight])')
@@ -646,7 +667,9 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
         await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',...point})
       }
       const buttonsVisible=(which,shown)=>until('getComputedStyle($('+JSON.stringify(which+' .message-tools')+')).opacity==="'+(shown?'1':'0')+'"')
+      const visibleTimes=()=>js(`[...document.querySelectorAll(".messages time")].filter(el=>getComputedStyle(el).visibility==="visible").map(t=>t.getAttribute('aria-label').split(' ')[0])`)
       await hover('#chatInput')
+      assert.deepEqual(await visibleTimes(),[])
       await buttonsVisible('.exchange:first-child .response',false)
       await buttonsVisible('.exchange:last-child .ask',false)
       await buttonsVisible('.exchange:last-child .response',true)
@@ -656,13 +679,43 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       await buttonsVisible('.exchange:first-child .response',false)
       await hover('.exchange:last-child .question')
       await buttonsVisible('.exchange:last-child .ask',true)
+      assert.deepEqual(await visibleTimes(),['发送'])
       await capture('chat-hover')
       assert.deepEqual(await layout(),idle)
       await hover('.exchange:first-child .answer')
       await buttonsVisible('.exchange:first-child .response',true)
       await buttonsVisible('.exchange:last-child .ask',false)
       await buttonsVisible('.exchange:last-child .response',true)
+      assert.deepEqual(await visibleTimes(),['回复完成'])
       assert.deepEqual(await layout(),idle)
+      await hover('.exchange:last-child .answer')
+      assert.deepEqual(await visibleTimes(),['回复完成'])
+      await capture('reply-hover')
+      await hover('#chatInput')
+      assert.deepEqual(await visibleTimes(),[])
+      assert.deepEqual(await layout(),idle)
+      await js(`(()=>{
+        const old=turnMarkup({...workspace.turns[0],num:99999,sentAt:null,versions:[]})
+        $(".messages").insertAdjacentHTML("afterbegin",old)
+        $(".messages").scrollTop=0
+        $(".ask .formatted").textContent="打开项目文件夹"
+        $(".exchange:first-child .answer").textContent="旧版消息示例"
+        draw()
+      })()`)
+      await hover('.exchange:first-child .question')
+      await buttonsVisible('.exchange:first-child .ask',true)
+      assert.ok(await js('!$(".exchange:first-child .ask time") && $(".exchange:first-child .ask .message-tools").getBoundingClientRect().top >= $(".exchange:first-child .ask .question").getBoundingClientRect().bottom'))
+      await capture('legacy-hover')
+      await js('$(".exchange:first-child").remove();$(".messages").scrollTop=$(".messages").scrollHeight')
+      assert.ok(await js(`(()=>{
+        const bubble=$(".exchange:last-child .question")
+        bubble.style.width="154px"
+        const text=bubble.querySelector(".question-content").getBoundingClientRect()
+        const version=bubble.querySelector(".versions").getBoundingClientRect()
+        const r=bubble.getBoundingClientRect()
+        bubble.style.removeProperty("width")
+        return text.left-r.left===16 && version.top>=text.bottom && Math.abs(version.right-r.right)<=6
+      })()`))
       await hover('#chatInput')
       await js('$(".exchange:last-child .timing").focus()')
       const pressChatKey=async(key,code,windowsVirtualKeyCode)=>{
@@ -694,6 +747,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await typeChat(first)
     await click('sendChat')
     await until('$("#streamText")?.textContent.includes("本周发布计划")')
+    assert.ok(await js('$(".ask .pending-time time") && getComputedStyle($(".pending-time time")).visibility==="hidden"'))
     await js('attach([new File(["检查更新"],"验收清单.txt",{type:"text/plain"})])')
     await typeChat(third)
     await js('$("#chatInput").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}))')
