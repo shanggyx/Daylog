@@ -40,6 +40,10 @@ function notify(message){
 }
 function fail(e){notify(e.message||String(e))}
 function draw(){passwordControls();lucide.createIcons()}
+modal.addEventListener('close',()=>{
+  const secret=modal.querySelector('#secret')
+  if(!modal.open&&secret)secret.value=''
+})
 function dialog(title,content,actions=''){
   stopOriginal()
   disposePhotos()
@@ -324,12 +328,30 @@ async function act(a,v){
     case 'detail':return detailDialog(data.rows[v])
     case 'omit':await call(a,{id:v,omit:!data.rows.find(r=>r.id===v)?.omitted});generated.clear();modal.close();break
     case 'includeSource':await call(a,{id:v,include:state.sources[v].summarize===false});generated.clear();break
+    case 'editApi':return editApi(v)
+    case 'cloudList':return modelSettings(false,'cloud')
     case 'addApi':return modelSettings(true)
     case 'modelSettings':return modelSettings()
     case 'engineTab':return engineTab(v)
     case 'listModels':return listModels()
-    case 'testModel':await call('modelTest',formValues());return notify('连接成功，模型已返回文字')
-    case 'saveModel':stopModels();engine=await call('modelSave',formValues());profilesCache=await call('profileList');generated.clear();modal.close();break
+    case 'testModel':{
+      const form=$('#modelForm'),values=formValues()
+      const current=()=>modal.open&&form===$('#modelForm')&&JSON.stringify(values)===JSON.stringify(formValues())
+      try{await call('modelTest',values)}
+      catch(e){if(current())throw e;return}
+      if(current())notify('连接成功，模型已返回文字')
+      return
+    }
+    case 'saveModel':{
+      const values=formValues()
+      if(!values.editId)stopModels()
+      engine=await call('modelSave',values)
+      profilesCache=await call('profileList')
+      if(!values.editId)generated.clear()
+      modal.close()
+      if(values.editId)notify(values.key.trim()?'已更新该模型的 API Key':'已更新音频输入设置')
+      break
+    }
     case 'generate':return generateSummary()
     case 'cancelModel':stopModels();updatePanel();return
     case 'liveToggle':
@@ -357,6 +379,14 @@ async function act(a,v){
       generated.clear();notify(errors.length?errors.length+' 个来源同步失败，请在数据源查看':'同步完成');break
     }
     case 'tool':
+      if(state.plugins.some(p=>p.id===v&&p.adapter==='file-copy')){
+        moving=true
+        try{
+          const dest=await call('copyFileTool')
+          if(dest)notify('已复制到 '+dest)
+        }finally{moving=false}
+        return
+      }
       if(v==='transfer')return moveDialog()
       if(v==='startup')return startupDialog(await call('autoList'))
       activeTool=v

@@ -247,16 +247,34 @@ async function listModels(){
   }else field.focus()
   notify('找到 '+list.length+' 个模型，连接能力以测试结果为准')
 }
-function modelSettings(add=false){
+function editApi(id){
+  if(activeChat())return notify('请先停止当前回复')
+  const p=profilesCache.find(p=>p.mode==='cloud'&&modelKey(p)===id)
+  if(!p)throw Error('未找到此云端模型，请重新打开模型设置')
+  dialog('更换 API Key',`<div id="modelForm">
+    <strong>${esc(p.model)}</strong><div class="sub" style="overflow-wrap:anywhere">${esc(p.base)}</div>
+    <label>新 API Key<input id="secret" type="password" autocomplete="off" placeholder="输入新的 API Key"></label>
+    <label class="audio-option"><input type="checkbox" id="modelAudio" ${p.audio?'checked':''}> 支持音频输入</label>
+    <p class="sub">只更新这个模型，当前使用的模型不变。测试连接仅发送固定问候，保存后才会替换旧密钥。仅调整音频输入时可留空。</p>
+  </div>`,btn('cloudList','返回列表','link')+btn('testModel','测试连接','outline')+btn('saveModel','保存密钥','primary'))
+  $('#modelForm').dataset.editId=id
+  modal.scrollTop=0
+  $('#secret').oninput=()=>{modal.querySelector('.message').textContent=''}
+  $('#secret').focus()
+}
+function modelSettings(add=false,mode=engine.mode){
   if(activeChat())return notify('请先停止当前回复')
   dialog(add?'添加 API 模型':'模型设置','<div class="seg engine-tabs">'+Object.entries(engineNames).map(([k,v])=>btn('engineTab',v,k===engine.mode?'sel':'',k)).join('')+'</div><div id="modelForm"></div>',btn('testModel','测试连接','outline')+btn('saveModel','保存设置','primary'))
 
   if(add)modal.querySelector('.engine-tabs').remove()
-  engineTab(add?'cloud':engine.mode,add)
+  engineTab(add?'cloud':mode,add)
 }
 function engineTab(mode,adding=false){
   for(const b of modal.querySelectorAll('[data-do=engineTab]'))b.classList.toggle('sel',b.dataset.val===mode)
-  modal.querySelector('[data-do=testModel]').hidden=mode==='rules'
+  modal.scrollTop=0
+  const listing=mode==='cloud'&&!adding
+  modal.querySelector('[data-do=testModel]').hidden=mode==='rules'||listing
+  modal.querySelector('[data-do=saveModel]').hidden=listing
   const prev=!adding&&mode===engine.mode?engine:{},local=mode==='local'
   const form=$('#modelForm')
   form.dataset.adding=adding?'1':'0'
@@ -266,8 +284,14 @@ function engineTab(mode,adding=false){
   modal.querySelector('.saved-models')?.remove()
   if(!adding&&mode!=='rules')form.insertAdjacentHTML('beforebegin',profilesPanel(mode))
   $('#modelForm').dataset.mode=mode
+  if(listing){
+    form.innerHTML=(profilesCache.some(p=>p.mode==='cloud')?'':'<p class="sub">尚未添加云端模型</p>')+btn('addApi',icon('plus')+'添加 API 模型','outline')
+    draw()
+    return
+  }
+  if(adding)modal.querySelector('.actions').insertAdjacentHTML('afterbegin',btn('cloudList','返回列表','link'))
   $('#modelForm').innerHTML=mode==='rules'?'<p>在本机按时间与来源生成摘要，不请求任何模型服务。保存后启用离线规则，已保存的本地和云端模型仍可在各自的标签中管理。</p>':
-    `${local?'':(adding?'':btn('addApi',icon('plus')+'添加 API 模型','outline'))+providerFields(prev)}
+    `${local?'':providerFields(prev)}
     <label>接口地址 · OpenAI 兼容<input id="apiBase" value="${esc(prev.base||(local?'http://127.0.0.1:11434/v1':'https://api.openai.com/v1'))}" spellcheck="false"></label>
     ${local?'':'<label>API Key<input id="secret" type="password" autocomplete="off"></label><select id="apiChoices" aria-label="可用模型" hidden></select>'}
     <label>模型名<div class="flex"><input id="modelId" list="modelNames" placeholder="${local?'选择本机已下载的模型':'服务商提供的模型 ID'}" value="${esc(prev.model)}">
@@ -293,7 +317,9 @@ function engineTab(mode,adding=false){
   draw()
 }
 function formValues(){
-  return {adding:$('#modelForm').dataset.adding==='1'||($('#modelForm').dataset.mode==='cloud'&&$('#apiBase').value!==engine.base),mode:$('#modelForm').dataset.mode,base:$('#apiBase')?.value,model:$('#modelId')?.value,key:$('#secret')?.value,audio:$('#modelAudio')?.checked===true}
+  const {editId,adding}=$('#modelForm').dataset
+  if(editId)return {editId,key:$('#secret').value,audio:$('#modelAudio').checked}
+  return {adding:adding==='1',mode:$('#modelForm').dataset.mode,base:$('#apiBase')?.value,model:$('#modelId')?.value,key:$('#secret')?.value,audio:$('#modelAudio')?.checked===true}
 }
 async function generateSummary(auto=false){
   if(modelJob||view!=='home'||!data.report.count||engine.mode==='rules')return

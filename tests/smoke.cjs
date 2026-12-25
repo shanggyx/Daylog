@@ -437,6 +437,46 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     const custom=(await request('state')).plugins.find(p=>p.name==='去重并排序')
     assert.equal(await request('run',{id:custom.id,text:'b\na\nb'}),'a\nb')
     assert.equal(await js('workspace.active.title'),'创建工具 · 去重并排序')
+    const beforeCopy=messages.length
+    await js('$("#chatInput").value="帮我生成一个工具到工具箱，这个工具是复制一个文件到另一个文件夹内"')
+    await click('sendChat')
+    await until('!activeChat() && $(".exchange:last-child .answer")?.textContent.includes("复制文件")')
+    await js('$("#chatInput").value="添加一个复制文件的工具"')
+    await click('sendChat')
+    await until('!activeChat() && $(".exchange:last-child .answer")?.textContent.includes("已有「复制文件」")')
+    assert.equal((await request('state')).plugins.filter(p=>p.adapter==='file-copy').length,1)
+    assert.equal(messages.length,beforeCopy)
+    const copyRoot=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'daylog-copy-'))
+    const file=path.join(copyRoot,'临时 文件.txt'),folder=path.join(copyRoot,'目标')
+    const oldConfirm=dialog.showMessageBox
+    try{
+      fs.mkdirSync(folder)
+      fs.writeFileSync(file,'copy test')
+      const to=path.join(folder,path.basename(file))
+      await click('nav','tools')
+      await until('$("[data-do=tool][data-val=daylog-file-copy]")')
+      await capture('copy-tool')
+      dialog.showOpenDialog=async(_,opts)=>({filePaths:[opts.properties.includes('openFile')?file:folder]})
+      let approved=false,asked=0
+      dialog.showMessageBox=async(_,opts)=>{
+        assert.ok(opts.detail.includes(file)&&opts.detail.includes(to))
+        asked++
+        return {response:approved?1:0}
+      }
+      await js('act("tool","daylog-file-copy")')
+      assert.ok(!fs.existsSync(to))
+      approved=true
+      await js('act("tool","daylog-file-copy")')
+      assert.equal(asked,2)
+      for(const item of [file,to])assert.equal(fs.readFileSync(item,'utf8'),'copy test')
+    }finally{
+      dialog.showOpenDialog=priorOpen
+      dialog.showMessageBox=oldConfirm
+      fs.rmSync(copyRoot,{recursive:true,force:true})
+    }
+    await request('uninstall',{id:'daylog-file-copy'})
+    await click('nav','chat')
+    await until('$("#chatInput")')
     const created=await js('threadId')
     await request('chatDelete',{id:created})
     await request('uninstall',{id:custom.id})
@@ -653,7 +693,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       const parent=t.closest(".turn-actions")
       const r=t.getBoundingClientRect(), buttons=parent.querySelector(".message-tools").getBoundingClientRect()
       return t===parent.lastElementChild && Math.abs(r.right-parent.getBoundingClientRect().right)<1 &&
-        (buttons.right<=r.left || buttons.bottom<=r.top)
+        (buttons.right<=r.left || buttons.bottom<=r.top || r.bottom<=buttons.top)
     })`))
     assert.ok(await js('!$(".timing-detail").getClientRects().length && !replyTiming({})'))
     assert.ok(await js('document.querySelectorAll(".exchange time[datetime]").length===4 && $(".ask time").title.includes("发送")'))
@@ -708,13 +748,13 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       await capture('legacy-hover')
       await js('$(".exchange:first-child").remove();$(".messages").scrollTop=$(".messages").scrollHeight')
       assert.ok(await js(`(()=>{
-        const bubble=$(".exchange:last-child .question")
+        const bubble=$(".exchange:last-child .ask")
         bubble.style.width="154px"
         const text=bubble.querySelector(".question-content").getBoundingClientRect()
         const version=bubble.querySelector(".versions").getBoundingClientRect()
-        const r=bubble.getBoundingClientRect()
+        const r=bubble.querySelector(".question").getBoundingClientRect()
         bubble.style.removeProperty("width")
-        return text.left-r.left===16 && version.top>=text.bottom && Math.abs(version.right-r.right)<=6
+        return text.left-r.left===16 && version.top>=r.bottom && Math.abs(version.right-r.right)<=6
       })()`))
       await hover('#chatInput')
       await js('$(".exchange:last-child .timing").focus()')
@@ -1001,6 +1041,8 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await until('document.querySelector(".engine")')
     await click('modelSettings')
     await click('engineTab','cloud')
+    assert.ok(await js('!$("#apiBase") && !$("#secret")'))
+    await click('addApi')
     await js('$("#apiProvider").value="custom";$("#apiProvider").onchange()')
     await js('document.querySelector("#apiBase").value="https://example.invalid/v1";document.querySelector("#modelId").value="integration-test";document.querySelector("#secret").value="test-only-not-a-real-key"')
     await click('saveModel')
@@ -1021,6 +1063,17 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       await until('!$("dialog").open && engine.model==="'+provider+'-fixture"')
     }
     assert.ok(await js('["integration-test","gpt-fixture","gemini-fixture"].every(id=>profilesCache.some(m=>m.model===id&&m.hasKey))'))
+    await click('modelSettings')
+    assert.ok(await js('!$("#apiBase") && !$("#secret") && modal.querySelectorAll("[data-do=editApi]").length===3'))
+    await capture('cloud-list')
+    await js('[...modal.querySelectorAll("[data-do=editApi]")].find(b=>b.dataset.val.includes("gpt-fixture")).click()')
+    await until('$("#secret") && !$("#apiProvider") && !modal.querySelector(".saved-models")')
+    assert.ok(await js('!$("#secret").value && $("#secret").type==="password" && modal.innerText.includes("gpt-fixture")'))
+    await capture('replace-key')
+    await js('$("#secret").value="rotated-fixture"')
+    await click('saveModel')
+    await until('!modal.open && engine.model==="gemini-fixture"')
+    assert.ok(await js('!JSON.stringify(profilesCache).includes("rotated-fixture")'))
     await click('modelSettings')
     await click('engineTab','local')
     assert.ok(await js('!document.querySelector("dialog").innerText.includes("integration-test") && document.querySelectorAll("dialog .guide").length===2'))

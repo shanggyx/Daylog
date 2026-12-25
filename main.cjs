@@ -4,7 +4,7 @@ const {Worker}=require('node:worker_threads')
 const {startup}=require('./lib/startup.cjs')
 const {DatabaseSync}=require('node:sqlite')
 const {initialize,warning}=require('./lib/home.cjs')
-const {plan,transfer}=require('./lib/transfer.cjs')
+const {plan,transfer,planCopy,copyFile}=require('./lib/transfer.cjs')
 const {rootFor,copyWorkspace,publish}=require('./lib/storage.cjs')
 const {location}=require('./lib/media.cjs')
 const {Accounts}=require('./lib/accounts.cjs')
@@ -222,6 +222,27 @@ async function saveAttachment(id){
 function reserved(){
   return [process.env.SystemRoot,process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.ProgramData,app.getPath('userData'),accounts.root,app.getAppPath(),path.dirname(process.execPath)]
 }
+async function copyFileTool(generation){
+  if(transferring)throw Error('已有文件操作正在进行')
+  const check=async()=>{
+    const {sources,plugins}=await request('state')
+    if(generation!==accounts.generation||accounts.changing||accounts.expired())throw Error('请重新登录')
+    if(!plugins.some(p=>p.adapter==='file-copy'&&sources[p.id]?.enabled))throw Error('请先在工具箱中启用「复制文件」')
+  }
+  transferring=true
+  try{
+    await check()
+    const file=await pick('选择要复制的文件',false,'*')
+    if(!file)return
+    const folder=await pick('选择目标文件夹',true)
+    if(!folder)return
+    const job=planCopy(file,folder,reserved())
+    if(!await confirm('确认复制文件？',job.from+'\n→ '+job.to+'\n保留原文件，不覆盖同名文件。'))return
+    await check()
+    const release=center().reserve([job.from,job.to])
+    try{return await copyFile(job,reserved())}finally{release()}
+  }finally{transferring=false}
+}
 async function moveFolder(arg){
   if(transferring)throw Error('已有移动任务正在进行')
   transferring=true
@@ -271,6 +292,7 @@ async function handle(action,arg,generation) {
       if(dir)folders[arg]=dir
       return dir
     }
+    case 'copyFileTool':return copyFileTool(generation)
     case 'moveFolder':return moveFolder(arg)
     case 'threshold':return request(action,arg)
     case 'storage':{

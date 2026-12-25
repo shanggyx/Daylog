@@ -14,7 +14,7 @@ function modelChooser(){
 function profilesPanel(mode){
   return '<div class="saved-models">'+profilesCache.filter(p=>!mode||p.mode===mode).map(p=>{
     const id=modelKey(p)
-    return '<div class="flex"><div class="grow"><b class="clip">'+esc(p.model)+'</b><div class="sub clip">'+esc(p.base)+'</div></div>'+(id===modelKey(engine)?'<span class="latest">使用中</span>':btn('useProfile','切换','outline',id))+btn('removeProfile','删除','tiny danger',id)+'</div>'
+    return '<div class="flex"><div class="grow"><b class="clip">'+esc(p.model)+'</b><div class="sub clip">'+esc(p.base)+'</div></div>'+(id===modelKey(engine)?'<span class="latest">使用中</span>':btn('useProfile','切换','outline',id))+(p.mode==='cloud'?btn('editApi','更换密钥','outline',id):'')+btn('removeProfile','删除','tiny danger',id)+'</div>'
   }).join('')+'</div>'
 }
 async function changeProfile(id,remove=false){
@@ -32,6 +32,7 @@ function referenceMenu(){
   for(const [id,cfg] of Object.entries(state.sources)){
     if(!cfg.enabled)continue
     const p=state.plugins.find(p=>p.id===id)
+    if(p?.adapter==='file-copy')continue
     if(p?.kind==='tool')tools.push(['tool:'+id,p.name])
     else if(cfg.summarize!==false)sources.push(['source:'+id,state.labels[id]||p?.name||id])
   }

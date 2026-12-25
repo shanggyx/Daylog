@@ -167,11 +167,11 @@ function confirmConnection(r,id,initial={}){
 function toolManager(){
   const list=state.plugins
   return heading('工具箱',btn('extraDocker',icon('box')+'临时 Python','outline')+btn('toolHelp',icon('file-json')+'导入 JSON','outline')+btn('composeTool',icon('sparkles')+'用 AI 添加','primary'))+
-    '<p class="muted">想组合多个步骤？在 AI 对话里说「添加一个先去重再排序的工具」。已有工具清单可直接导入。</p>'+
+    '<p class="muted">在 AI 对话里说「添加一个复制文件到另一个文件夹的工具」或「添加一个先去重再排序的工具」。已有工具清单可直接导入。</p>'+
     (list.length?'<div class="card tool-addons">'+cardTitle('已安装扩展','<span class="sub">选择同一 ID 的 JSON 清单即可更新</span>')+list.map(p=>{
       const on=state.sources[p.id]?.enabled
-      return '<div class="line">'+badge('','puzzle')+'<div class="grow"><b>'+esc(p.name)+'</b><div class="sub">'+esc(p.id)+(p.version?' · v'+esc(p.version):'')+'</div></div>'+
-        (p.kind==='source'?btn('nav','配置数据源','outline','plugins'):(on?btn('tool','使用','outline',p.id):'')+btn('toggle',on?'停用':'启用','link',p.id)+btn('updateTool','更新','link',p.id))+btn('uninstall','卸载','link danger',p.id)+'</div>'
+      return '<div class="line">'+badge('','puzzle')+'<div class="grow"><b>'+esc(p.name)+'</b><div class="sub">'+(p.adapter==='file-copy'?'选择文件和目标文件夹，确认后复制，不覆盖同名文件':esc(p.id)+(p.version?' · v'+esc(p.version):''))+'</div></div>'+
+        (p.kind==='source'?btn('nav','配置数据源','outline','plugins'):(on?btn('tool','使用','outline',p.id):'')+btn('toggle',on?'停用':'启用','link',p.id)+(p.adapter==='file-copy'?'':btn('updateTool','更新','link',p.id)))+btn('uninstall','卸载','link danger',p.id)+'</div>'
     }).join('')+'</div>':'')+'<h2 class="section">内置工具</h2>'
 }
 

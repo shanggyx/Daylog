@@ -39,9 +39,11 @@
 :is(.turn-actions,.versions) .tiny:is(:hover,:focus-visible),.conversation-bar .tiny:hover,.thread-row .pin:hover{color:var(--mark);background:var(--soft)}
 .turn-actions .link{margin:0 0 0 5px;padding:2px 6px}
 .conversation .response{margin:2px 0 0}
-.question:has(.versions){display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding-right:6px}
+.ask:has(.versions){position:relative}
+.ask .versions+time{position:absolute;right:0;bottom:100%;pointer-events:none}
+.exchange:first-child .ask:has(.versions){margin-top:18px}
 .question-content{min-width:0;max-width:100%}
-.versions{flex:none;margin-inline-start:auto;gap:2px;border-radius:8px;background:var(--surface);font-variant-numeric:tabular-nums;user-select:none}
+.versions{flex:none;gap:1px;white-space:nowrap;font-variant-numeric:tabular-nums;user-select:none}
 .timing-detail{position-area:right;position-try-fallbacks:top,bottom;inset:auto;margin:0 6px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);box-shadow:0 3px 14px #0002;font-size:12px;font-variant-numeric:tabular-nums}
 .formatted{font:inherit;line-height:1.7;white-space:normal;overflow-wrap:anywhere;min-width:0}
 .formatted.plain{white-space:pre-wrap}

@@ -65,8 +65,8 @@ function turnMarkup(t){
   const op=(a,g,l)=>actionIcon(a,g,l,t.num)
   return `<article class="exchange" data-turn="${t.num}">
     <div class="ask">
-      <div class="question"><div class="question-content"><div class="formatted"></div>${fileActions(t)}</div>${versions}</div>
-      <div class="turn-actions"><div class="message-tools">${op('copyQuestion','copy','复制问题')+op('editTurn','pencil','编辑并生成新版本')}</div>${sent}</div>
+      <div class="question"><div class="question-content"><div class="formatted"></div>${fileActions(t)}</div></div>
+      <div class="turn-actions"><div class="message-tools">${op('copyQuestion','copy','复制问题')+op('editTurn','pencil','编辑并生成新版本')}</div>${versions}${sent}</div>
     </div>
     <div class="response">
       <div class="assistant-label">${icon('sparkles')}<span class="clip">${esc(model)}${t.label?' · '+esc(t.label):''}</span>${t.excluded?'<small>已排除上下文</small>':''}</div>
