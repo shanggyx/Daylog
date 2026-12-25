@@ -137,33 +137,13 @@ async function extraAction(a,v=''){
       const draft=v.startsWith('#')
       const file=draft?attached()[Number(v.slice(1))]:workspace.turns.flatMap(t=>t.files).find(f=>f.id===v)
       const src=pictureSource(file)
-      const temporary=new Set([src])
-      modal.addEventListener('close',()=>{
-        for(const url of temporary)if(pictureURLs.delete(url))URL.revokeObjectURL(url)
-      },{once:true})
-      dialog(file.name,'<div class="picture-frame"><img id="lightbox" src="'+esc(src)+'"></div>',btn('extraZoom','切换原尺寸','outline')+btn('extraImageCopy','复制图片','outline')+btn(draft?'extraImageSave':'saveAttachment',draft?'保存 PNG':'另存原图','primary',v))
-      $('#lightbox').ownedURLs=temporary
-      return
-    }
-    case 'extraZoom':return $('#lightbox').classList.toggle('full')
-    case 'extraImageSave':case 'extraImageCopy':{
-      const img=$('#lightbox'),canvas=document.createElement('canvas')
-      if(img.src.startsWith('daylog-media:')){
-        const id=img.src.split('/').pop()
-        const file=workspace.turns.flatMap(t=>t.files).find(f=>f.id===id)
-        if(file.size>85000000)return notify('图片太大，请保存原图')
-        const local=await readSavedFile(file,{})
-        if(!modal.open||img!==$('#lightbox'))return
-        img.src=pictureSource(local)
-        img.ownedURLs.add(img.src)
-      }
-      await img.decode()
-      if(!modal.open||img!==$('#lightbox'))return
-      if(img.naturalWidth*img.naturalHeight>20000000)return notify('图片太大，请保存原图')
-      canvas.width=img.naturalWidth;canvas.height=img.naturalHeight
-      canvas.getContext('2d').drawImage(img,0,0)
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve))
-      if(await call(a,new Uint8Array(await blob.arrayBuffer())))notify(a==='extraImageSave'?'已保存':'已复制')
+      dialog(file.name,'<div class="picture-frame"><img id="lightbox" alt="'+esc(file.name)+'" src="'+esc(src)+'"></div>',
+        '<button data-photo="extraImageCopy" class="outline">复制图片</button>'+
+        (draft?'<button data-photo="extraImageSave" class="primary">保存 PNG</button>':btn('saveAttachment','另存原图','primary',v)))
+      mountPhoto($('#lightbox'),{
+        file,save:draft?null:()=>modal.querySelector('[data-do="saveAttachment"]').click(),
+        cleanup:()=>{if(pictureURLs.delete(src))URL.revokeObjectURL(src)}
+      })
       return
     }
     default:return workAction(a,v)

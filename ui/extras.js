@@ -100,6 +100,10 @@ function detailDialog(r){
     (!state.demo&&!r.disabled?btn('omit',r.omitted?'恢复总结':'排除总结','outline',r.id):'')+
     (canLink?btn('copy',icon('link')+'复制网址','outline',r.detail):'')+
     btn('copy',icon('copy')+'复制内容','outline',r.title+'\n'+r.detail))
+  modal.querySelectorAll('.saved-file').forEach((node,index)=>{
+    const img=node.querySelector('img')
+    if(img)mountPhoto(img,{file:r.attachments[index],save:()=>node.querySelector('[data-do="saveAttachment"]').click()})
+  })
 }
 let hour=new Date().getHours(),engine,modelJob=null,liveBusy=false,liveBudget=0
 const generated=new Map()

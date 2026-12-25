@@ -65,15 +65,26 @@ function originalDialog(row){
   function mediaView(type,url,t){
     const tag=type.startsWith('image/')?'img':type.split('/')[0]
     const el=document.createElement(tag)
-    el.onerror=()=>{if(!t.cancelled)message('无法解码此文件。请刷新预览或使用默认应用打开。')}
+    el.onerror=()=>{
+      if(t.cancelled)return
+      t.cancel?.()
+      message('无法解码此文件。请刷新预览或使用默认应用打开。')
+    }
     if(tag==='img'){
       el.alt=row.title
-      const zoom=button('原始尺寸',()=>el.click())
-      el.onclick=()=>{zoom.textContent=el.classList.toggle('natural')?'适应窗口':'原始尺寸'}
-      el.onload=()=>{if(!t.cancelled){label(el.naturalWidth+' × '+el.naturalHeight);tools.append(zoom);if(el.naturalWidth<box.clientWidth&&el.naturalHeight<box.clientHeight){el.classList.add('natural');zoom.textContent='适应窗口'}}}
+      el.onload=()=>{if(!t.cancelled)label(el.naturalWidth+' × '+el.naturalHeight)}
     }else{el.controls=true;el.preload='metadata'}
     el.src=url
     box.replaceChildren(el)
+    if(tag==='img'){
+      const file=info
+      t.cancel=mountPhoto(el,url.startsWith('daylog-media:')?{
+        file,
+        read:async()=>new Blob([await localFile(file,t).slice(0).arrayBuffer()],{type}),
+        more:[['copy','复制路径',()=>$('.orig-path button').click()],
+          ['folder-open','定位文件',()=>$('#origReveal').click()]]
+      }:{})
+    }
   }
   async function show(file,t,src){
     const ext=file.name.split('.').pop().toLowerCase()
