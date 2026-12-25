@@ -163,7 +163,7 @@ test('encrypted scheduled message survives restart and transfers files exactly o
   assert.equal(c.read(id).at(-1).files[0].id,uid)
   assert.equal(c.read(id).length,2)
 })
-test('memory is scoped to account, project, session and explicit cloud permission',t=>{
+test('memory is scoped to account, project and session, even legacy sharing stays local',t=>{
   const {Memory}=require('../lib/memory.cjs')
   const {file,open,chats}=setup(t)
   const id=chats.commit(turn),m=new Memory(chats.store)
@@ -172,7 +172,7 @@ test('memory is scoped to account, project, session and explicit cloud permissio
   m.change({kind:'temp',thread:id,text:'ephemeral'})
   m.change({kind:'fact',cloud:true,text:'shared'})
   m.change({kind:'preference',enabled:false,text:'off'})
-  assert.equal(m.context({id,provider:cloud}),'shared')
+  assert.equal(m.context({id,provider:cloud}),'')
   assert.equal(m.context({id:'other',provider}),'shared')
   assert.equal(m.context({id,provider}),'project-private\nshared\nephemeral')
   assert.equal(new Memory(open().store).context({id,provider}),'project-private\nshared')

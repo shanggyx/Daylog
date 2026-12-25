@@ -1,27 +1,4 @@
 'use strict'
-const memoryKinds={preference:'个人偏好',fact:'长期事实',project:'项目记忆',temp:'临时记忆'}
-function memoryView(){
-  const {entries,projects}=state.memory
-  return '<section class="card settings-card">'+item('记忆与偏好','默认仅供本地对话参考，最多引用前 4000 字。临时记忆在退出账户后清空。',btn('extraEdit','新增记忆','primary'))+
-    (threadId?item('当前会话所属项目','同名项目的对话共享项目记忆。留空可取消关联。','<input id="memoryProject" maxlength="64" placeholder="项目名" value="'+esc(projects[threadId])+'">'+btn('extraBind','关联','outline')):'')+
-    (entries.map(e=>item(memoryKinds[e.kind]+(e.project?' · '+esc(e.project):'')+' · '+(!e.enabled?'已停用':e.cloud?'允许请求云端授权':'仅本地'),esc(e.text),
-      btn('extraEdit','编辑','outline',e.id)+btn('extraToggle',e.enabled?'停用':'启用','outline',e.id)+btn('extraForget','删除','link danger',e.id))).join('')||empty('还没有记忆，可点击回复下的脑图标提炼'))+'</section>'
-}
-function editMemory(e){
-  dialog('确认记忆','<label>范围<select id="memoryKind">'+Object.entries(memoryKinds).map(([k,t])=>'<option value="'+k+'" '+(e.kind===k?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
-    '<label id="projectLabel">项目<input id="projectKey" maxlength="64" value="'+esc(e.project||state.memory.projects[threadId])+'"></label>'+
-    '<label>参考内容<textarea rows="5" maxlength="500" id="memoryText">'+esc(e.text)+'</textarea></label>'+
-    '<label><input type="checkbox" id="allowCloud" '+(e.cloud?'checked':'')+'> 允许向云端模型提供，发送前再次确认</label><p class="sub">临时记忆仅限指定对话，切换账户或退出即清空。模型回复仍会保存在会话中。</p>',
-    btn('extraSave','确认保存','primary',e.id))
-  const change=()=>{$('#projectLabel').hidden=$('#memoryKind').value!=='project'}
-  $('#memoryKind').onchange=change;change()
-}
-async function memoryChange(patch){
-  await call('memoryChange',patch)
-  modal.close()
-  await render()
-  notify('已更新记忆')
-}
 const threadURL=/daylog:\/\/chat\/[\da-f-]{36}/ig
 function linkLabel(url){
   const id=url.split('/').pop().toLowerCase()
@@ -108,7 +85,6 @@ document.addEventListener('keydown',e=>{
   setAttachments(attached().slice(0,-1))
 })
 async function extraAction(a,v=''){
-  const record=state.memory.entries.find(x=>x.id===v)
   switch(a){
     case 'extraRootPath':{
       const root=state.sources[v]?.path
@@ -121,18 +97,6 @@ async function extraAction(a,v=''){
       changeChatText(input,()=>input.setRangeText('',Number(v),Number(v)+50,'end'))
       return input.focus()
     }
-    case 'extraMemory':settingsTab='memory';return view==='settings'?render():go('settings')
-    case 'extraLearn':{
-      const t=workspace.turns.find(t=>t.num===Number(v)),id=threadId
-      const text=await call('suggestMemory',{text:t.question+'\n'+t.answer})
-      if(view==='chat'&&threadId===id&&!modal.open)return editMemory({text:text==='无'?'':text})
-      return
-    }
-    case 'extraBind':return memoryChange({action:'bind',thread:threadId,project:$('#memoryProject').value})
-    case 'extraEdit':return editMemory(record||{})
-    case 'extraToggle':return memoryChange({...record,enabled:!record.enabled})
-    case 'extraForget':return memoryChange({action:'delete',id:v})
-    case 'extraSave':return memoryChange({id:v,thread:record?.thread||threadId,enabled:record?.enabled,kind:$('#memoryKind').value,text:$('#memoryText').value,cloud:$('#allowCloud').checked,project:$('#projectKey').value})
     case 'extraPicture':{
       const draft=v.startsWith('#')
       const file=draft?attached()[Number(v.slice(1))]:workspace.turns.flatMap(t=>t.files).find(f=>f.id===v)

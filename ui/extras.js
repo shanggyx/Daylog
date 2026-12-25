@@ -192,7 +192,7 @@ async function liveRefresh(){
   try{
     if(!state.demo){
       const results=await call('sync')
-      if(results.some(item=>item.error))notify('部分来源同步失败，可在数据源与插件查看')
+      if(results.some(item=>item.error))notify('部分来源同步失败，可在数据源查看')
     }
     if(n!==seq||!liveView()||modal.open)return
     await render(false,main.scrollTop)

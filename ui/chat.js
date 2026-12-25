@@ -72,7 +72,7 @@ function turnMarkup(t){
       <div class="assistant-label">${icon('sparkles')}<span class="clip">${esc(model)}${t.label?' · '+esc(t.label):''}</span>${t.excluded?'<small>已排除上下文</small>':''}</div>
       <div class="answer formatted"></div>
       <div class="turn-actions">${messageTime(t.created,'回复完成')}<div class="message-tools">
-        ${op('copyReply','copy','复制回答')+op('extraLearn','brain','提炼记忆，确认后保存')+op('retryTurn','refresh-cw','换模型或重新生成')+op('forkTurn','git-fork','从此处分支到新对话')+op('excludeTurn',t.excluded?'eye':'eye-off',t.excluded?'恢复上下文':'从上下文排除此轮')}
+        ${op('copyReply','copy','复制回答')+op('retryTurn','refresh-cw','换模型或重新生成')+op('forkTurn','git-fork','从此处分支到新对话')+op('excludeTurn',t.excluded?'eye':'eye-off',t.excluded?'恢复上下文':'从上下文排除此轮')}
       ${replyTiming(t)}${t.label==='工具箱'?btn('nav','打开工具箱','link','tools'):''}</div></div>
     </div></article>`
 }
@@ -151,7 +151,6 @@ function updateEditor(){
 const chatShortcuts=[
   ['goal','创建持续目标','target','extraGoal'],
   ['docker','临时运行 Python','box','extraDocker'],
-  ['memory','管理记忆与偏好','brain','extraMemory'],
   ['md','切换 Markdown 编辑','square-pen','toggleMD'],
   ['model','选择或配置模型','sliders-horizontal','modelSettings'],
   ['context','查看上下文范围','layers','showContext'],
@@ -212,7 +211,7 @@ async function contextPanel(){
   dialog('本次上下文',`<div class="context-info">
     <div class="flex"><b>${included.length} 轮问答</b>${grow}${used.toLocaleString()} / ${budget.toLocaleString()} 字符</div>
     <progress value="${used}" max="${budget}"></progress><p class="sub">${summary}${truncated?' 超长问答已截取。':''}</p>
-    ${preview.notes?'<details class="context-memory"><summary>将引用 '+preview.notes.length+' 字个人记忆 · 点击核对</summary>'+esc(preview.notes)+'</details>':''}
+    ${preview.notes?'<details class="context-memory"><summary>将引用 '+preview.notes.length+' 字个人记忆 · 自动整理，点击核对</summary>'+esc(preview.notes)+'<p class="sub">只用于本地模型。发送「忘记所有记忆」可清空自动记忆并停用旧版记忆。</p></details>':''}
     ${workspace.turns.map((t,i)=>`<div class="context-row"><small>${i+1}</small><span class="grow clip">${esc(t.question)}</span><small>${t.excluded?'已排除':included.includes(t.num)?'将带入':'未带入'}</small>${btn('excludeTurn',t.excluded?'恢复':'排除','link',t.num)}</div>`).reverse().join('')}
   </div>`,btn('dismiss','完成','primary'))
 }

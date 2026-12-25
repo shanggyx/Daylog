@@ -89,3 +89,12 @@
 .folder-sync [data-do=syncOne]{background:var(--tint);color:var(--mark)}
 .root-line .sub{white-space:normal}
 .source-row>.flex:first-child:has(.folder-sync)>.grow{display:none}
+
+#rootSkipped{white-space:pre-wrap;overflow-wrap:anywhere;max-height:16vh;overflow:auto;color:var(--orange)}
+#rootSkipped:not(:empty){margin-top:10px}
+
+dialog.connect-dialog:has(#syncRoots){width:min(590px,92vw)}
+dialog.connect-dialog label:has(input[type=checkbox]){display:flex;align-items:center;gap:9px;cursor:pointer;margin:12px 0 4px}
+dialog.connect-dialog label input[type=checkbox]{display:inline-block;width:16px;height:16px;flex:none;accent-color:var(--orange);margin:0}
+.connect-dialog [data-do=moreRoots]{margin:8px 0 0;color:var(--orange);font-size:14px}
+.connect-dialog #rootSkipped:not(:empty){font-size:13px;color:var(--ink);border-left:3px solid var(--orange);padding:5px 12px;background:var(--soft);user-select:text}

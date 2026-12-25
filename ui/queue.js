@@ -210,8 +210,8 @@ async function sendChat(revision,when=0){
   let id=threadId
   const list=pendingChats(id)
   if(revision&&(activeChat()||list.length))return notify('请先处理当前队列')
-  const command=!revision&&!when&&/^\/(goal|docker|memory)(?:\s+([\s\S]*))?$/.exec($('#chatInput').value.trim())
-  if(command)return extraAction({goal:'extraGoal',docker:'extraDocker',memory:'extraMemory'}[command[1]],command[2]||'')
+  const command=!revision&&!when&&/^\/(goal|docker)(?:\s+([\s\S]*))?$/.exec($('#chatInput').value.trim())
+  if(command)return extraAction({goal:'extraGoal',docker:'extraDocker'}[command[1]],command[2]||'')
   if(!revision&&!when&&chatDocument())return centerAction('jobFromChat')
   if(!revision&&engine.mode==='rules')return modelSettings()
   const files=revision?[]:[...attached()]

@@ -122,14 +122,28 @@ document.addEventListener('submit',async e=>{
   }catch(err){fail(err)}
   finally{f.querySelector('button[type=submit]').disabled=false}
 })
-function confirmConnection(r,id){
+function confirmConnection(r,id,initial={}){
   const web=['edge','chrome'].includes(id)
   dialog('连接数据源',`<div class="connect-head flex">${badge(id)}<div><h3>${esc(r.name)}</h3><p class="sub">${web?'只读链接 · 会话内查看':'手动同步 · 加密保存'}</p></div></div>
     ${r.options?.length>1?'<label>选择配置<select id="sourceProfile">'+r.options.map((p,i)=>'<option value="'+i+'">'+esc(p.split(/[\\/]/).at(web?-2:-3))+'</option>').join('')+'</select></label>':''}
-    <div class="source-path"><small>来源路径</small><div id="sourceLocation" style="white-space:pre-wrap;max-height:22vh;overflow:auto">${esc(r.file)}</div></div>
+    <div class="source-path"><small>来源路径</small><div id="sourceLocation" style="white-space:pre-wrap;max-height:22vh;overflow:auto">${esc(r.file||'')}</div></div>
+    ${r.roots?'<div id="rootSkipped" class="sub"></div>'+btn('moreRoots',icon('plus')+'继续选择其他目录','link',r.key):''}
     ${r.roots?(id==='folder'?'<label><input type="checkbox" id="recursiveRoots" checked> 包含子目录</label><p class="sub">仅记录文件名、相对路径与修改时间。跳过隐藏项、链接、常见依赖和构建目录。按修改时间统计全部可读取的文件。</p>':'')+'<label><input type="checkbox" id="syncRoots"> 连接后立即同步一次</label>':''}
     <p class="data-hint">${icon('shield-check')}<span>默认手动同步。${web?'手动读取的网址可能包含路径与参数，退出账户后释放本次浏览记录。':'可随时暂停、排除总结或清除导入记录。'}原应用文件不受影响。</span></p>`,
     (r.options?btn('chooseSource','手动选择','link',id):'')+btn('dismiss','取消','outline')+btn('authorizeSource','确认连接','primary',r.key))
+  if(r.roots){
+    const tree=$('#recursiveRoots'),submit=modal.querySelector('[data-do=authorizeSource]')
+    const update=()=>{
+      const {accepted,skipped}=tree&&!tree.checked?r.top:r.tree
+      $('#sourceLocation').textContent=accepted.join('\n')||'没有可新增的目录'
+      $('#rootSkipped').textContent=skipped.length?'已跳过 '+skipped.length+' 项\n'+skipped.join('\n'):''
+      submit.disabled=!accepted.length
+      submit.textContent=accepted.length?'连接 '+accepted.length+' 个来源':'无新增来源'
+    }
+    $('#syncRoots').checked=!!initial.sync
+    if(tree){tree.checked=initial.tree!==false;tree.onchange=update}
+    update()
+  }
   const select=$('#sourceProfile')
   if(select)select.onchange=()=>{$('#sourceLocation').textContent=r.options[select.selectedIndex]}
   modal.classList.add('connect-dialog')

@@ -11,7 +11,7 @@ const dateText=ts=>new Date(ts).toLocaleDateString('zh-CN',{month:'short',day:'n
 const colors={git:['git-branch','#e96947'],code:['code-xml','#488de8'],chrome:['chrome','#2ba480'],edge:['globe','#2faec0'],note:['notebook-pen','#eba532'],folder:['folder','#9c77cf']}
 const badge=(id,i,c)=>{const [name,tone]=colors[id]||[i||'puzzle',c||'#9871ce'];return `<span class="badge" style="--tone:${tone};--tint:${tone}17">${icon(name)}</span>`}
 const empty=msg=>'<div class="empty">'+icon('inbox')+msg+'</div>'
-const navList=[['history','history','历史记录'],['center','workflow','任务中心'],['chat','messages-square','AI 对话'],['tools','blocks','工具箱'],['plugins','puzzle','数据源与插件']]
+const navList=[['history','history','历史记录'],['center','workflow','任务中心'],['chat','messages-square','AI 对话'],['tools','blocks','工具箱'],['plugins','database','数据源']]
 let state,view='home',date=homeDate(),unit='day',data,seq=0,activeTool
 const filters={all:true,q:'',source:'',exact:false,page:0,included:false}
 async function call(action,arg){
@@ -219,6 +219,12 @@ async function act(a,v){
     case 'rememberSettings':return rememberDialog()
     case 'forgetPassword':sessionInfo=await call(a);break
     case 'loadSaved':await call('loadSaved',{});generated.clear();break
+    case 'moreRoots':{
+      const result=await call('addRoot',{key:v})
+      if(result&&modal.open&&modal.querySelector('[data-do="moreRoots"]')?.dataset.val===v)
+        confirmConnection(result,$('#recursiveRoots')?'folder':'git',{tree:$('#recursiveRoots')?.checked,sync:$('#syncRoots').checked})
+      return
+    }
     case 'addRoot':{
       const result=await call('addRoot',v)
       if(result)confirmConnection(result,v)
@@ -330,7 +336,7 @@ async function act(a,v){
       const result=await call(a)
       if(!result.length){notify('请先启用数据源');pluginTab='sources';return go('plugins')}
       const errors=result.filter(s=>s.error)
-      generated.clear();notify(errors.length?errors.length+' 个来源同步失败，请在数据源与插件查看':'同步完成');break
+      generated.clear();notify(errors.length?errors.length+' 个来源同步失败，请在数据源查看':'同步完成');break
     }
     case 'tool':
       if(v==='transfer')return moveDialog()

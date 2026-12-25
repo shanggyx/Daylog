@@ -27,10 +27,9 @@ function item(title,detail,control){
 }
 function settingsView(){
   const theme=state.theme
-  const tabs=[['general','外观与模型'],['profile','账户'],['memory','记忆与偏好'],['disk','存储']]
+  const tabs=[['general','外观与模型'],['profile','账户'],['disk','存储']]
   const head=heading('设置',btn('checkUpdate',icon('refresh-cw')+'检查更新','outline')+btn('nav',icon('history')+'更新日志 · v'+releases[0].version,'outline','releases'))+
     '<div class="settings-tabs">'+tabs.map(([id,t])=>btn('tab',t,id===settingsTab?'chosen':'',id)).join('')+'</div>'
-  if(settingsTab==='memory')return head+memoryView()
   if(settingsTab==='profile'){
     return head+'<section class="card settings-card">'+cardTitle('本机账户')+
     item(esc(sessionInfo.name||'未设置登录'),sessionInfo.name?'当前账户 · '+(sessionInfo.owner?'主账户':'独立工作区'):'创建首个账户后，保留现有的记录与插件。',btn('account',sessionInfo.name?'管理账户':'创建账户','outline'))+
@@ -116,7 +115,7 @@ function chatView(){
     </div>
     <div class="splitter" data-panel="threads" aria-valuemin="164" aria-valuemax="420" aria-valuenow="${panelSizes.threads||Math.round(Math.max(165,Math.min(258,innerWidth*.17)))}" role="separator" aria-label="会话栏宽度" aria-orientation="vertical" tabindex="0" title="拖动调整宽度，双击恢复"></div>
     <section class="conversation card">
-    <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${actionIcon('extraMemory','brain','记忆与偏好')}${active?actionIcon('extraCopyThread','link','复制会话链接',current):''}${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
+    <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${active?actionIcon('extraCopyThread','link','复制会话链接',current):''}${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
     <div class="messages">${(waiting&&activeChat().before?turns.filter(t=>t.num<activeChat().before):turns).map(turnMarkup).join('')}
     ${waiting?'<div class="question">'+esc(activeChat().question)+'</div><div class="turn-actions pending-time">'+messageTime(activeChat().sentAt,'发送')+'</div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">正在准备回复</span></div><div id="streamText" class="answer">'+esc(activeChat().partial)+'</div></div>':''}
     ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可以问工作进展，也可以拖入文档、图片、音频或视频。':'连接本地模型或云端 API，开始第一段对话。'}</p>
