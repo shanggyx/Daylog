@@ -21,3 +21,11 @@ dialog:has(#flowEditor){width:min(720px,94vw);max-height:94vh}
 #flowRun textarea{min-height:100px;resize:vertical}
 #flowRun #output{min-height:140px}
 .wf-presets{flex-wrap:wrap}
+
+#builtinRun .wf-row{display:flex;align-items:center;gap:10px}
+#builtinRun .wf-row button{font-size:13px}
+#builtinRun textarea{font:13px/1.65 Consolas,"Microsoft YaHei UI",monospace;min-height:120px}
+#builtinRun #output{background:var(--soft)}
+
+#builtinRun button[hidden]{display:none}
+#builtinRun .tool-result-label{font-size:14px}

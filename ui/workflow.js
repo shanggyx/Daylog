@@ -1,4 +1,79 @@
 'use strict'
+function builtinDialog(ids){
+  const labels=ids.map(id=>state.tools.find(t=>t[0]===id)?.[1])
+  if(!ids.length||labels.some(t=>!t))throw Error('找不到此内置工具')
+  const input=ids[0]!=='uuid'
+  const hint=ids[0]==='csv'?'第一行为表头，支持带引号、逗号和换行的字段':ids[0]==='time'?'留空获取当前时间，或输入时间戳 / 日期':'粘贴文本，或选择 UTF-8 文件'
+  const source=input?'<div class="wf-row"><span class="grow clip sub" id="toolFileName">UTF-8 文本 · 大文件分块处理</span>'+
+    '<button hidden class="link" data-do="clearToolFile">改为粘贴</button>'+btn('loadToolFile',icon('folder-open')+'选择文件','outline')+'</div><textarea id="input" placeholder="'+hint+'"></textarea>':''
+  dialog(labels.join(' → '),'<div id="builtinRun">'+source+
+    '<div class="wf-row"><b class="grow tool-result-label">处理结果</b>'+btn('saveToolResult',icon('download')+'另存结果','link')+'</div>'+
+    '<textarea id="output" readonly placeholder="运行后在这里查看结果"></textarea></div>',
+    btn('extendBuiltin',icon('workflow')+'编排步骤','link')+grow+btn('copyOutput','复制结果','outline')+
+    btn('run',ids.length>1?'运行 '+ids.length+' 步':input?'运行':'生成 UUID','primary'))
+  const panel=$('#builtinRun')
+  panel.steps=ids
+  panel.oninput=()=>{
+    panel.request=null
+    setToolResult(panel,'')
+    $('#output').placeholder='运行后在这里查看结果'
+    panel.querySelector('[data-do="clearToolFile"]').hidden=true
+    $('#toolFileName').textContent='手动输入'
+    $('#toolFileName').title=''
+    panel.source=undefined
+  }
+  if(!input||ids[0]==='time')return act('run')
+  $('#input').focus()
+}
+function setToolResult(panel,result){
+  const out=panel.querySelector('#output')
+  const streamed=result&&typeof result==='object'&&result.key
+  panel.result=streamed?result:null
+  out.value=streamed?result.preview:result
+  const label=panel.querySelector('.tool-result-label')
+  if(label)label.textContent=result?.truncated?'结果预览 · 共 '+result.length.toLocaleString()+' 字符':'处理结果'
+  const copy=modal.querySelector('[data-do="copyOutput"]')
+  if(copy)copy.textContent=result?.truncated?'复制预览':'复制结果'
+}
+function clearToolFile(){
+  const input=$('#input')
+  input.readOnly=false
+  input.value=''
+  input.dispatchEvent(new Event('input',{bubbles:true}))
+  input.focus()
+}
+async function loadToolFile(){
+  const panel=$('#builtinRun')
+  const file=await call('openToolText')
+  if(!file||!modal.open||!panel.isConnected)return
+  $('#input').value=file.text
+  $('#input').readOnly=file.partial
+  $('#toolFileName').textContent=file.name+(file.partial?' · 仅预览开头，按全文处理':'')
+  $('#toolFileName').title=file.name
+  panel.source=file.key
+  panel.querySelector('[data-do="clearToolFile"]').hidden=false
+  await act('run')
+}
+async function runBuiltinPanel(panel){
+  const out=$('#output'),text=$('#input')?.value??''
+  const request=panel.request=Symbol()
+  setToolResult(panel,'')
+  out.placeholder='正在处理…'
+  try{
+    const ids=panel.steps
+    const result=panel.source?await call('runToolFile',{ids,key:panel.source}):
+      await call(text.length>65536?'runToolPaste':'runBuiltins',{ids,text})
+    if(panel.isConnected&&panel.request===request)setToolResult(panel,result)
+  }finally{if(panel.request===request)out.placeholder='运行后在这里查看结果'}
+}
+async function saveToolResult(){
+  const text=$('#output').value
+  const result=($('#builtinRun')||$('#flowRun'))?.result
+  if(!text&&!result)return notify('请先运行工具')
+  const json=['json','csv'].includes($('#builtinRun')?.steps.at(-1))
+  const args=result?{key:result.key,ids:result.ids,text:result.key==='paste'?$('#input').value:undefined}:{text,json}
+  if(await call('saveToolText',args))notify('完整结果已另存')
+}
 const workflowTypes={multiline:'多行文本',text:'短文本',number:'数字',select:'单选',file:'文件',folder:'文件夹'}
 const flowPath=t=>t==='folder'||t==='file'
 const flowOptions=(pairs,v)=>pairs.map(([k,label])=>'<option value="'+esc(k)+'" '+(k===v?'selected':'')+'>'+esc(label)+'</option>').join('')
@@ -16,7 +91,7 @@ async function browseFlow(b){
     }
   }catch(e){notify(e.message)}
 }
-async function workflowEditor(id){
+async function workflowEditor(id,preset){
   const ops=await call('workflowCatalog')
   const init=id?await call('readWorkflow',{id}):{}
   const defaults=init.defaults||{}
@@ -35,7 +110,7 @@ async function workflowEditor(id){
       ['calc',['i1','i2'],{expression:['mul',['field',0],['field',1]]}],
       ['calc',['s1','i3'],{expression:['round',['mul',['field',0],['field',1]],2]}]])
   }
-  let flow=init.flow||presets.blank(),serial=0
+  let flow=init.flow||(preset?await call('builtinPreset',preset):presets.blank()),serial=0
   const uid=()=>{let key;do{key='v'+(++serial)}while([...flow.steps,...flow.inputs].some(f=>f.id===key));return key}
   const button=(key,body,title='',off=false)=>'<button data-wf="'+key+'" title="'+esc(title)+'" '+(off?'disabled':'')+'>'+body+'</button>'
   const field=(title,body)=>'<label><span>'+esc(title)+'</span>'+body+'</label>'
@@ -47,7 +122,7 @@ async function workflowEditor(id){
   function settings(s,source){
     const p=s.params
     if(s.op==='data.get')return field('字段路径 · 数组序号从 0 开始',input('path',p.path,'例如 items.0.name'))
-    if(s.op==='readText')return '<div class="sub">读取不超过 100 KB 的 UTF-8 文本文件</div>'
+    if(s.op==='readText')return '<div class="sub">读取 UTF-8 文本，逐步连接内置文本工具即可分块处理大文件</div>'
     if(s.op==='calc')return '<div class="wf-row wf-presets"><small>常用公式</small>'+
       [['add','相加'],['sub','相减'],['mul','相乘'],['div','相除'],['length','长度'],['upper','大写']].map(([key,title])=>button('formula-'+key,title)).join('')+'</div>'+field('公式 · ["field",0] 代表第一个输入，序号从 0 开始',input('expression',typeof p.expression==='string'?p.expression:JSON.stringify(p.expression),'["mul",["field",0],2]'))+
       '<div class="sub">可嵌套 add、sub、mul、div、round、if、concat、replace 等运算</div>'
@@ -201,8 +276,8 @@ function workflowRunDialog(p){
     return '<div data-field="'+esc(f.id)+'"><span>'+esc(f.label)+'</span>'+input+'</div>'
   }).join('')
   dialog(p.name,'<div id="flowRun"><div class="sub">'+esc(p.summary)+'</div>'+fields+
-    '<label>结果<textarea id="output" readonly placeholder="运行后在这里查看结果"></textarea></label></div>',
-    btn('copyOutput','复制结果','outline')+btn('runWorkflow','运行 '+p.steps.length+' 步','primary',p.id))
+    '<label><span class="tool-result-label">处理结果</span><textarea id="output" readonly placeholder="运行后在这里查看结果"></textarea></label></div>',
+    btn('saveToolResult','另存结果','link')+grow+btn('copyOutput','复制结果','outline')+btn('runWorkflow','运行 '+p.steps.length+' 步','primary',p.id))
   $('#flowRun').onclick=e=>{
     const b=e.target.closest('[data-browse]')
     if(b&&!moving)return browseFlow(b)
@@ -213,8 +288,12 @@ async function runWorkflow(id){
   const values=Object.fromEntries([...panel.querySelectorAll('[data-field]')].map(el=>[el.dataset.field,el.querySelector('input,textarea,select').value]))
   moving=true
   panel.inert=true
-  out.value='运行中…'
-  try{out.value=await call('runWorkflow',{id,definitionId:p.definitionId||p.id,values})}
+  setToolResult(panel,'')
+  out.placeholder='运行中…'
+  try{
+    const result=await call('runWorkflow',{id,definitionId:p.definitionId||p.id,values})
+    if(panel.isConnected)setToolResult(panel,result)
+  }
   catch(e){out.value='';throw e}
-  finally{panel.inert=false;moving=false}
+  finally{out.placeholder='运行后在这里查看结果';panel.inert=false;moving=false}
 }

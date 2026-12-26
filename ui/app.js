@@ -214,7 +214,7 @@ function go(id,save=true,keepFilters=false){
   return render(view==='history')
 }
 function startupDialog(items){
-  dialog('开机自启',`<p class="muted">当前 Windows 用户登录时运行。只管理通过拾光添加的程序。</p>${items.map(a=>`<div class="line"><div class="grow"><p class="prose">${esc(a.target)}</p>${a.exists?'':'<span class="danger">文件已失效</span>'}</div>${btn('removeAuto','移除','outline',a.target)}</div>`).join('')||empty('尚未添加启动应用')}`,btn('addAuto',icon('plus')+'选择应用','primary'))
+  dialog('开机自启',`<p class="muted">当前 Windows 用户登录时运行。只管理通过拾光添加的程序。</p>${items.map(a=>`<div class="line"><div class="grow"><p class="prose">${esc(a.target)}</p>${a.exists?'':'<span class="danger">文件已失效</span>'}</div>${btn('removeAuto','移除','outline',a.target)}</div>`).join('')||empty('尚未添加启动应用')}`,btn('extendBuiltin','编排自启清单','link','startup')+grow+btn('addAuto',icon('plus')+'选择应用','primary'))
 }
 async function act(a,v){
   if(a.startsWith('extra')){
@@ -419,6 +419,19 @@ async function act(a,v){
       catch(e){output.value='';if(panel.isConnected&&modal.open)throw e}
       return
     }
+    case 'builtinChain':return builtinDialog(v.split(','))
+    case 'extendBuiltin':{
+      const panel=$('#builtinRun')
+      return workflowEditor('',{ids:v?[v]:panel.steps,file:panel?.source!==undefined})
+    }
+    case 'clearToolFile':return clearToolFile()
+    case 'saveChatTool':{
+      const turn=workspace.turns.find(t=>t.num===Number(v))
+      if(turn?.label?.startsWith('内置工具#')&&await call('saveToolText',{turn:turn.num,ids:turn.label.slice(5).split(',')}))notify('完整结果已另存')
+      return
+    }
+    case 'loadToolFile':return loadToolFile()
+    case 'saveToolResult':return saveToolResult()
     case 'tool':{
       const p=state.plugins.find(p=>p.id===v)
       if(p&&!state.sources[v]?.enabled)return notify('请先在工具箱启用该工具')
@@ -427,13 +440,20 @@ async function act(a,v){
       if(['files','file-copy'].includes(p?.adapter))return fileToolDialog(p,true)
       if(v==='transfer')return moveDialog()
       if(v==='startup')return startupDialog(await call('autoList'))
+      if(!p)return builtinDialog([v])
       activeTool=v
-      dialog(state.tools.find(t=>t[0]===v)?.[1]||state.plugins.find(p=>p.id===v).name,
-        (v==='uuid'?'':'<textarea id="input" maxlength="100000" placeholder="'+(v==='time'?'留空获取当前时间，或输入时间戳 / 日期':v==='csv'?'第一行为表头，仅支持无引号 CSV':'输入待处理文本')+'"></textarea>')+'<textarea id="output" readonly placeholder="处理结果"></textarea>',btn('copyOutput','复制结果','outline')+btn('run',v==='uuid'?'生成 UUID':'运行','primary'))
-      if(v==='uuid'||v==='time')return act('run')
+      dialog(p.name,'<textarea id="input" maxlength="100000" placeholder="输入待处理文本"></textarea><textarea id="output" readonly placeholder="处理结果"></textarea>',btn('copyOutput','复制结果','outline')+btn('run','运行','primary'))
       return $('#input').focus()
     }
-    case 'run':$('#output').value='';$('#output').value=await call('run',{id:activeTool,text:$('#input')?.value||''});return
+    case 'run':{
+      const panel=$('#builtinRun')
+      if(panel)return runBuiltinPanel(panel)
+      const out=$('#output'),text=$('#input').value
+      out.value=''
+      const result=await call('run',{id:activeTool,text})
+      if(out.isConnected&&text===($('#input')?.value||''))out.value=result
+      return
+    }
     case 'copyOutput':return act('copy',$('#output').value)
     case 'addAuto':return startupDialog(await call('autoAdd'))
     case 'removeAuto':return startupDialog(await call('autoRemove',v))

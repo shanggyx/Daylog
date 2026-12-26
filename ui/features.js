@@ -85,7 +85,7 @@ async function refreshWarning(){
 function moveDialog(){
   moveSelection={}
   const field=(key,title)=>'<label>'+title+'<div class="flex"><input readonly id="'+key+'Dir" placeholder="请选择本机目录">'+btn('chooseDir','选择','outline',key)+'</div></label>'
-  dialog('移动文件夹','<div class="transfer">'+field('source','源文件夹')+field('parent','目标父目录')+'<p class="sub" id="destination">整个文件夹将移动到目标目录下，同名文件夹不会被覆盖。</p></div>',btn('transfer','确认移动','primary'))
+  dialog('移动文件夹','<div class="transfer">'+field('source','源文件夹')+field('parent','目标父目录')+'<p class="sub" id="destination">整个文件夹将移动到目标目录下，同名文件夹不会被覆盖。</p></div>',btn('extendBuiltin',icon('workflow')+'编排步骤','link','transfer')+grow+btn('transfer','确认移动','primary'))
 }
 async function featureAction(a,v){
   switch(a){

@@ -112,8 +112,10 @@ const originals=new (require('./lib/original.cjs').Originals)(
 function detach(){models.stopTitles();originals.clear();alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
 app.on('before-quit',()=>{require('./lib/workbench.cjs').stopPython();detach()})
 let viewer
+let toolSession
 async function stopWorkspace(){
   viewer=null
+  if(toolSession)toolSession.source=null
   require('./lib/workbench.cjs').stopPython()
   folders={}
   detach()
@@ -262,6 +264,10 @@ async function runUserFlow(arg,generation,quick=false,chat=null){
     }
     let receipt
     const handlers={
+      async startupList(){
+        await check()
+        return JSON.stringify(auto.list(),null,2)
+      },
       async readText(file){
         await check()
         return require('./lib/file-recipe.cjs').readText(file,reserved())
@@ -290,6 +296,11 @@ async function runUserFlow(arg,generation,quick=false,chat=null){
     if(!quick){
       if(stored.adapter!=='workflow'||arg.definitionId!==wf.build(wf.definition(stored)).id)
         throw Error('工具已变化，请重新打开')
+      const ids=require('./lib/tool-stream.cjs').chain(stored)
+      if(ids){
+        await check()
+        return await toolSession.workflow(arg.values[stored.inputs[0].id],ids,generation)
+      }
       return await wf.execute(stored,arg.values,handlers)
     }
     const preset=stored.adapter==='file-copy'?{adapter:'files',source:'file',operation:'copy'}:stored
@@ -381,6 +392,31 @@ async function handle(action,arg,generation) {
       const selected=await pick(arg==='parent'?'选择目标文件夹':arg==='folder'?'选择源文件夹':'选择源文件',arg!=='file','*')
       if(generation===accounts.generation&&!accounts.changing&&!accounts.expired())return selected
       return
+    }
+    case 'builtinPreset':return require('./lib/builtin-flow.cjs').preset(arg.ids,arg.file)
+    case 'openToolText':{
+      const file=await pick('选择 UTF-8 文本文件',false,'*')
+      if(file)return toolSession.select(file,generation)
+      return
+    }
+    case 'runToolPaste':return toolSession.paste(arg.text,arg.ids,generation)
+    case 'runToolFile':return toolSession.run(arg.key,arg.ids,generation)
+    case 'saveToolText':{
+      const {key,turn,ids,text}=arg
+      const replay=key||turn
+      if(!replay&&(typeof text!=='string'||text.length>2000000))throw Error('工具结果过长')
+      const ext=(replay?['json','csv'].includes(ids.at(-1)):arg.json)?'json':'txt'
+      const out=await dialog.showSaveDialog(win,{title:'另存完整结果',defaultPath:'Daylog-result.'+ext,filters:[{name:'文本文件',extensions:[...new Set([ext,'txt','json','csv','md'])]}]})
+      if(out.canceled||!out.filePath)return
+      toolSession.guard(generation)()
+      const dest=require('./lib/file-recipe.cjs').local(out.filePath)
+      if(!/\.(?:txt|json|csv|md)$/i.test(dest))throw Error('请保存为 TXT、JSON、CSV 或 Markdown 文件')
+      if(turn)await toolSession.attachment({turn,ids},ids,generation,null,dest)
+      else if(key==='paste')await toolSession.paste(arg.text,ids,generation,dest)
+      else if(key)await toolSession.run(key,ids,generation,dest)
+      else try{await fs.promises.writeFile(dest,text,{flag:'wx'})}
+      catch(e){if(e.code==='EEXIST')throw Error('文件已存在，请换一个名称');throw e}
+      return true
     }
     case 'workflowCatalog':return require('./lib/workflow.cjs').catalog
     case 'workflowManifest':return require('./lib/workflow.cjs').compile(arg).flow
@@ -553,7 +589,9 @@ async function handle(action,arg,generation) {
     case 'panelWidths':case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
     case 'rulesPreview':case 'rulesSave':return request(action,arg)
     case 'decideCopy':return copyApprovals.answer(arg,generation)
-    case 'chatSend':return models.run(action,{...arg,runCopy:(copy,signal)=>chatCopy(copy,generation,signal,arg.token)})
+    case 'chatSend':return models.run(action,{...arg,
+      runStream:(ids,signal)=>toolSession.attachment({id:arg.ids?.[0],queueKey:arg.queueKey},ids,generation,signal),
+      runCopy:(copy,signal)=>chatCopy(copy,generation,signal,arg.token)})
     case 'rulesSuggest':case 'runForm':case 'generate':case 'profileList':case 'profileSelect':case 'modelRead':case 'modelSave':case 'cloudModels':case 'localModels':case 'modelTest':case 'cancelModel':
       return models.run(action,arg)
     case 'mediaBegin':case 'mediaChunk':case 'mediaAbort':case 'omit':case 'includeSource':
@@ -661,7 +699,7 @@ async function handle(action,arg,generation) {
     case 'state':{const state=await request('state');if(!state.demo)center();state.browsers=pathsFor.browsers(smoke?{LOCALAPPDATA:app.getPath('userData')}:process.env);return state}
     case 'syncTree':originals.clear();return request(action,arg)
     case 'readWorkflow':case 'saveWorkflow':
-    case 'createFileTool':case 'editTool':case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'run':case 'sync':
+    case 'createFileTool':case 'editTool':case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'runBuiltins':case 'run':case 'sync':
       return request(action,arg)
     default:throw Error('不支持的操作')
   }
@@ -750,6 +788,7 @@ app.whenReady().then(async()=>{
       win.webContents.send('daylog-nav',command==='browser-backward'?'back':'forward')
     }
   })
+  toolSession=new (require('./lib/tool-session.cjs').ToolSession)(accounts,request,reserved)
   ipcMain.handle('daylog',async(e,action,arg,generation)=>{
     if(e.senderFrame!==win.webContents.mainFrame)throw Error('无效的请求')
     try{

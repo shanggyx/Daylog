@@ -193,7 +193,7 @@ function userToolCard(p){
 function toolManager(){
   const list=state.plugins.filter(p=>p.kind==='tool')
   const sources=state.plugins.filter(p=>p.kind==='source')
-  return heading('工具箱',btn('extraDocker',icon('box')+'临时 Python','outline')+btn('toolHelp',icon('file-json')+'导入 JSON','outline')+btn('composeSteps',icon('workflow')+'新建工具','outline')+btn('composeTool',icon('sparkles')+'用 AI 添加','primary'))+
+  return heading('工具箱',btn('extraDocker',icon('box')+'临时 Python','outline')+btn('toolHelp',icon('file-json')+'导入 JSON 清单','outline')+btn('composeSteps',icon('workflow')+'新建工具','outline')+btn('composeTool',icon('sparkles')+'用 AI 添加','primary'))+
     '<div class="tool-section"><h2>用户工具</h2><span class="sub">'+(list.length?'点击卡片运行，停用后仍可编辑':'组合多个步骤、让 AI 添加或导入 JSON')+'</span></div>'+
     (list.length?'<div class="toolgrid tool-addons">'+list.map(userToolCard).join('')+'</div>':'')+
     (sources.length?'<h2 class="section">数据源扩展</h2><div class="card">'+sources.map(p=>

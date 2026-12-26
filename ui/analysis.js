@@ -154,7 +154,7 @@ async function officeContent(file,job){
 }
 async function extract(file,job,sound=''){
   checkJob(job)
-  let text='',images=[],audio
+  let text='',images=[],audio,toolFile=false
   if(sound){
     const {analyzeSound}=await import('./sound.mjs')
     const limit=Math.floor(180/job.sounds.filter(Boolean).length)
@@ -178,6 +178,7 @@ async function extract(file,job,sound=''){
     text='图片（首帧）'
   }else{
     const raw=new Uint8Array(await file.slice(0,65536).arrayBuffer())
+    toolFile=file.size>raw.length||!raw.includes(0)
     const utf16=raw[0]===255&&raw[1]===254
     if(!utf16&&raw.includes(0))throw Error('无法读取二进制文件，请转换为文本或常用文档')
     try{text=new TextDecoder(utf16?'utf-16le':'utf-8',{fatal:true}).decode(raw,{stream:file.size>raw.length})}
@@ -186,9 +187,9 @@ async function extract(file,job,sound=''){
       catch{throw Error('无法读取文字，请使用 UTF-8 文本或常用文档')}
     }
   }
-  if(!text.trim())throw Error(file.name+' 没有可读取的内容')
+  if(!text.trim()&&!(toolFile&&file.size>65536))throw Error(file.name+' 没有可读取的内容')
   const cap=Math.min(16000,Math.floor(32000/job.files.length))
-  return {images,audio,text:'附件 '+file.name.slice(0,220)+'\n'+text.slice(0,cap)+(text.length>cap?'\n[已截取前 '+cap+' 字]':'')}
+  return {images,audio,toolFile,toolFormat:toolFile?file.name.match(/\.(csv|json)$/i)?.[1].toLowerCase():undefined,text:'附件 '+file.name.slice(0,220)+'\n'+text.slice(0,cap)+(text.length>cap?'\n[已截取前 '+cap+' 字]':'')}
 }
 async function prepareInputs(job){
   const inputs=[]
