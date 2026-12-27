@@ -72,6 +72,12 @@ dialog.removal{width:min(475px,90vw);padding:23px 25px;border:1px solid var(--li
 .desk-range{margin-bottom:14px}
 .desk-range .project-path{flex:1;min-width:0;font-size:12px;color:var(--muted)}
 .job-status.choose,.job-status.localRunning{color:var(--mark);background:var(--tint)}
+.program-head{justify-content:space-between;margin-top:12px}
+.program-list .hits{overscroll-behavior:contain}
+.program-filter{width:100%;margin-top:12px}
+.program-list .hit>span{min-width:0}
+.program-list .hit>.sub,.program-list .hit .sub{font-size:12px}
+.program-list .hit>button{flex:none}
 .hits{max-height:340px;overflow:auto;margin-top:12px}
 .job-details .hits .hit{margin:0;padding:10px 6px;border-bottom:1px solid var(--line)}
 .hit label{cursor:pointer;min-width:0}

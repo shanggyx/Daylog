@@ -10,7 +10,7 @@ function rootStatus(id,s){
   const scope=s.recursive?'含子目录':'仅顶层'
   const scan=s.found!=null?' · '+s.found+' 个文件':''
   const mode=s.incremental?' · 上次增量 '+s.changed+' 个新增或修改':s.fullScan?' · 上次全量':''
-  return scope+scan+mode+(s.skipped?' · '+s.skipped+' 项不可访问':'')+(!s.fullScan&&s.found>s.count?' · 请重新同步补全历史':'')
+  return scope+scan+mode+(s.skipped?' · '+s.skipped+' 项不可访问，将重试':'')+(!s.fullScan&&s.found>s.count?' · 请重新同步补全历史':'')
 }
 function syncRoot(id,s){
   if(rootType(id)!=='folder')return btn('syncOne',icon('refresh-cw')+'同步','outline',id)
@@ -33,6 +33,7 @@ function rootOverview(groups){
 function workBar(title,history=false){
   const action=btn('nav',icon('list-filter')+'管理来源','outline','plugins')
   const tabs='<div class="history-tabs flex">'+[['home','整体概览'],['history','历史明细']].map(([id,t])=>btn('nav',t,view===id?'selected':'',id)).join('')+grow+
+    '<span class="sub" role="status" id="liveState">'+(liveBusy?'正在后台同步，先显示已加载的记录':'')+'</span>'+
     (state.hidden?btn('loadSaved',icon('archive-restore')+'加载已保存副本 · '+Object.values(state.pendingCounts).reduce((a,b)=>a+b,0)+' 条','link'):'')+'</div>'
   return heading('历史记录',(!history&&!state.demo&&!rootKeys().length?addRoots():'')+action+syncBtn())+tabs+(history?'':periodRow(false))
 }

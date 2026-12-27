@@ -89,10 +89,10 @@ function routeTabs(){
 }
 function shortcuts(){
   const counts=workspace.frequent||[]
-  const ids=[...new Set([...counts.map(row=>row.app),'folder','wechatGroup','qqGroup'])].filter(id=>Object.hasOwn(shortcutCatalog,id)).slice(0,3)
-  return '<div class="desk-shortcuts"><span class="sub">近 24 小时</span>'+ids.map(id=>{
-    const count=counts.find(row=>row.app===id)?.n
-    const glyph=({folder:'folder-search',pick:'files',wechatGroup:'messages-square',qqGroup:'message-circle',wechat:'messages-square',qq:'message-circle',feishu:'send',doubao:'bot',chrome:'chrome',calc:'calculator',notepad:'notebook-pen'})[id]||'app-window'
+  const ids=[...new Set(['programs','system',...counts.map(row=>row.app),'folder'])].filter(id=>Object.hasOwn(shortcutCatalog,id)).slice(0,3)
+  return '<div class="desk-shortcuts"><span class="sub">快捷操作</span>'+ids.map(id=>{
+    const count=['programs','system'].includes(id)?0:counts.find(row=>row.app===id)?.n
+    const glyph=({folder:'folder-search',pick:'files',programs:'app-window',system:'settings-2',wechat:'messages-square',qq:'message-circle',feishu:'send',doubao:'bot',chrome:'chrome',calc:'calculator',notepad:'notebook-pen'})[id]||'app-window'
     return btn('jobExample',icon(glyph)+esc(shortcutCatalog[id][0])+(count?'<small>'+count+'</small>':''),'',id)
   }).join('')+'</div>'
 }
@@ -101,18 +101,30 @@ function updateShortcuts(){
   if(el&&view==='center'){el.outerHTML=shortcuts();draw()}
 }
 function localOptions(){
-  const plan=currentIntent(),qq=['qq','wechat'].includes(plan?.kind),client=plan?.kind==='wechat'?'微信':'QQ'
-  const desc=plan?.kind==='clarify'?'请单独说明要打开的应用或群聊。':plan?.kind==='needGroup'?'在「群聊」后输入群名或群号。':plan?.kind==='needName'?'记不清位置也没关系，输入文件名中的几个字即可。':plan?.kind==='apps'?'打开 '+plan.ids.map(id=>appCatalog[id][0]).join('、')+' · 优先使用支持的本机客户端。':qq?'通过 '+client+' 客户端打开。群聊不唯一时请手动选择，不发送消息。':
+  const plan=currentIntent()
+  const desc=plan?.kind==='clarify'?(plan.group?'请在客户端自行搜索群聊。':'请单独说明要打开的目标。'):
+    plan?.kind==='programs'?(plan.system?'查找 Windows 系统工具，选中后打开。':'按名称从 Windows 应用列表查找。确认应用和安装位置后打开。'):
+    plan?.kind==='needName'?'记不清位置也没关系，输入文件名中的几个字即可。':
+    plan?.kind==='apps'?'打开 '+plan.ids.map(id=>appCatalog[id][0]).join('、')+'。只启动应用，不操作应用内的窗口。':
     plan?.kind==='pick'&&plan.folder?'将打开系统文件夹选择窗口。':plan?.kind==='pick'?'将打开系统选择窗口。可一次选取多个文件。':plan?.kind==='known'?(plan.search?'查找 Windows 常用目录，确认后打开。':'直接打开 Windows 常用目录。'):
     plan?.kind==='files'?'本机查找 · '+esc(plan.names.join('、'))+'。重名或近似结果可勾选打开。':
-    '直接打开应用、查找文件或定位微信和 QQ 群聊。'
-  const scope=!qq&&(!plan||['files','help','needName'].includes(plan.kind))
+    '输入「打开应用 剪映」查找软件，或直接说「打开设备管理器」「打开环境变量」。'
+  const scope=(!plan||['files','help','needName'].includes(plan.kind))
   return routeTabs()+'<div class="desk-info">'+icon('monitor')+'<div><b>Windows 本机助手</b><span>不调用模型</span><p>'+desc+'</p></div></div>'+
     (scope?'<div class="flex desk-range">'+btn('jobScope',icon('folder')+'<span class="clip">'+esc(workspace.scope||'常用目录优先，未精确命中时扩展到本地磁盘')+'</span>'+icon('chevron-down'),'outline project-path')+(workspace.scope?btn('jobReset','重置范围','outline'):'')+'</div>':'')+
-    '<div class="flex submit-line">'+btn('voice',icon('mic')+'语音输入','outline','task')+grow+btn('jobPreview',icon('scan-eye')+'预览','outline')+btn('jobSubmit',icon('arrow-up-right')+(qq?'打开 '+client:plan?.search?'查找':plan?'本机执行':'提交任务'),'primary')+'</div>'
+    '<div class="flex submit-line">'+btn('voice',icon('mic')+'语音输入','outline','task')+grow+btn('jobPreview',icon('scan-eye')+'预览','outline')+btn('jobSubmit',icon('arrow-up-right')+(plan?.kind==='programs'?(plan.system?'查看系统工具':'查找应用'):plan?.search?'查找':plan?'本机执行':'提交任务'),'primary')+'</div>'
 }
 function matchRows(j){
   if(j.status!=='choose')return ''
+  if(j.items[0]?.program){
+    const system=j.items[0].program==='system'
+    const list=j.items.map((item,n)=>'<div class="flex hit">'+icon(item.program==='system'?'settings-2':'app-window')+
+      '<span class="grow"><b class="clip">'+esc(item.name)+'</b><span class="sub">'+esc(system?item.hint:item.program==='store'?'商店应用 · '+item.path:item.path)+'</span></span>'+
+      btn('jobOpenProgram','打开','outline',j.id+'|'+n)+'</div>').join('')
+    return '<div class="program-list" id="hits-'+j.id+'"><div class="flex program-head"><b>'+(system?'Windows 系统工具':'已安装的应用')+'</b><span class="sub program-count" aria-live="polite">'+j.items.length+' 项</span></div>'+
+      (j.items.length>4?'<input type="search" class="program-filter" aria-label="筛选应用" placeholder="'+(system?'筛选系统工具':'输入名称或安装路径筛选')+'">':'')+
+      '<div class="hits">'+list+'</div><p class="sub" hidden>没有匹配项，试试缩短关键词。</p></div>'
+  }
   const list=j.items.map((item,n)=>{
     const name=item.path.split(/[\\/]/).pop()
     return '<div class="flex hit">'+
@@ -152,7 +164,7 @@ function centerView(){
   const online=workspace.installed&&workspace.router
   return heading('任务中心',btn('extraBrowse',icon('folder-open')+'预览文件','outline')+btn('extraGoal',icon('target')+'持续目标','outline')+'<span class="bridge '+(online?'ready':'')+'">'+(online?'T3 路由已配置':workspace.installed?'未启用 T3 路由':'未检测到 T3')+'</span>'+btn('modelSettings',icon('settings-2')+'模型设置','outline'))+
   '<div id="goals">'+goalRows()+'</div><section class="card task-form"><div class="flex"><h2>新任务</h2>'+grow+'<button type="button" id="textConsult" class="outline" title="只发送选定文字，可手选执行器">单次问答</button><span class="sub" id="jobChars">'+jobDraft.length+' / 6000</span></div>'+
-  '<textarea id="jobText" maxlength="6000" placeholder="输入要委派的任务，例如「打开微信群聊 课程讨论群」或「打开飞书和豆包」">'+esc(jobDraft)+'</textarea>'+shortcuts()+'<div id="routeOptions">'+routeOptions()+'</div></section>'+
+  '<textarea id="jobText" maxlength="6000" placeholder="输入要委派的任务，例如「打开应用 OBS」「打开环境变量」或「打开飞书和豆包」">'+esc(jobDraft)+'</textarea>'+shortcuts()+'<div id="routeOptions">'+routeOptions()+'</div></section>'+
   '<div class="section flex"><h2>委派记录</h2><span class="count" id="jobTotal"></span>'+grow+btn('jobRefresh',icon('refresh-cw')+'刷新','link')+'</div><section id="jobList"></section>'
 }
 function jobRow(j){
@@ -168,7 +180,7 @@ function jobRow(j){
   const block=(name,value)=>value?'<h3>'+esc(name)+'</h3><div class="task-output">'+esc(value)+'</div>':''
   return '<article class="card job"><button class="job-title" data-do="jobExpand" data-val="'+esc(j.id)+'">'+icon(routes[j.route][0])+'<div class="grow"><b class="clip">'+esc(title)+'</b><div class="sub clip">'+member+' · '+esc(model)+'　'+dateText(j.created)+' '+time(j.created)+'</div></div><span class="job-status '+j.status+'">'+jobNames[j.status]+'</span>'+icon(open?'chevron-up':'chevron-down')+'</button>'+
     (open?'<div class="job-details">'+(j.text.includes('\n')?block('任务',j.text):'')+trace+block('项目',j.project)+(j.threadId?'<div class="sub receipt">T3 · '+esc(j.threadId)+'</div>':'')+
-    (j.note?'<p class="job-note">'+esc(j.note)+'</p>':'')+matchRows(j)+(j.preview&&j.route==='desktop'?'<p class="sub preview-note">未打开任何内容，也未调用模型。</p>':block(j.preview?'路由结果':'执行回执',j.answer))+block('独立复核 · '+apiLabel(j.review),j.evaluation)+
+    (j.note&&!j.items?.[0]?.program?'<p class="job-note">'+esc(j.note)+'</p>':'')+matchRows(j)+(j.preview&&j.route==='desktop'?'<p class="sub preview-note">未打开任何内容，也未调用模型。</p>':block(j.preview?'路由结果':'执行回执',j.answer))+block('独立复核 · '+apiLabel(j.review),j.evaluation)+
     (j.threadId&&inFlight(j)?'<p class="sub">停止跟踪不会停止外部任务。审批或终止执行请进入 T3 子会话。</p>':'')+
     '<div class="flex">'+controls+'</div></div>':'')+'</article>'
 }
@@ -203,13 +215,32 @@ function centerMount(){
   if(view==='center'){
     paintJobs()
     frequentTimer=setInterval(()=>{if(!switching&&!moving&&view==='center')refreshJobs().catch(()=>{})},30000)
-    pollTimer=setInterval(()=>{if(!switching&&!moving&&(workspace.jobs?.some(inFlight)||workspace.goals?.some(g=>g.status==='active')))refreshJobs().catch(()=>{})},2200)
+    let nextPoll=0
+    pollTimer=setInterval(()=>{
+      if(switching||moving||view!=='center')return
+      const local=workspace.jobs?.some(j=>j.status==='localRunning')
+      if(!local&&(Date.now()<nextPoll||!(workspace.jobs?.some(inFlight)||workspace.goals?.some(g=>g.status==='active'))))return
+      nextPoll=Date.now()+2100
+      refreshJobs().catch(()=>{})
+    },350)
   }
 }
 function paintOptions(){
   $('#routeOptions').innerHTML=routeOptions();draw()
 }
 document.addEventListener('input',e=>{
+  if(e.target.matches('.program-filter')){
+    const box=e.target.closest('.program-list'),q=e.target.value.trim().toLowerCase()
+    let count=0
+    for(const row of box.querySelectorAll('.hit')){
+      const hit=row.querySelector('span.grow').textContent.toLowerCase().includes(q)
+      row.style.display=hit?'':'none'
+      if(hit)count++
+    }
+    box.querySelector('p').hidden=!!count
+    const total=box.querySelectorAll('.hit').length
+    box.querySelector('.program-count').textContent=(q?count+' / ':'')+total+' 项'
+  }
   if(e.target.id==='jobText'){
     const hadPrompt=!!approval||!!intentNotice
     clearSuggestion()
@@ -242,25 +273,38 @@ async function centerAction(a,v){
   switch(a){
     case 'jobCancelIntent':case 'jobResetIntent':clearSuggestion();return paintOptions()
     case 'jobExample':{
+      if(v==='programs'||v==='system'){
+        // Keep the draft and selected executor while browsing system shortcuts.
+        if(identifying||approval)return notify('请先处理当前的委派确认。')
+        submitting=true
+        try{
+          const result=await call('jobSubmit',{route:'desktop',text:v==='programs'?'打开应用':'打开系统工具'})
+          if(view!=='center')return
+          jobOpenId=result.id
+          await refreshJobs()
+          if(!document.getElementById('hits-'+jobOpenId))$('#jobList')?.scrollIntoView({behavior:'smooth',block:'nearest'})
+        }finally{submitting=false}
+        return
+      }
       clearSuggestion()
       jobRoute='auto';jobModel='';jobReview=''
       const field=$('#jobText')
       if(!Object.hasOwn(shortcutCatalog,v))return
-      const preset={folder:'查找文件夹 ',pick:'打开几个文件',wechatGroup:'打开微信群聊 ',qqGroup:'打开 QQ 群聊 '}
+      const preset={folder:'查找文件夹 ',pick:'打开几个文件'}
       field.value=preset[v]||'打开'+appCatalog[v][0]
       field.dispatchEvent(new Event('input',{bubbles:true}))
       field.focus()
-      if(preset[v]&&v!=='pick')return
+      if(v==='folder')return
       return centerAction('jobSubmit')
     }
     case 'jobScope':case 'jobReset':{
       const scope=await call('localScope',a==='jobReset'?'reset':'pick')
       if(view==='center'){workspace.scope=scope;paintOptions()}return
     }
-    case 'jobReveal':case 'jobOpenSelected':{
+    case 'jobOpenProgram':case 'jobReveal':case 'jobOpenSelected':{
       const [id,index]=v.split('|')
       const show=a==='jobReveal'
-      const indices=show?[Number(index)]:[...document.querySelectorAll('#hits-'+id+' input:checked')].map(el=>Number(el.value))
+      const indices=show||a==='jobOpenProgram'?[Number(index)]:[...document.querySelectorAll('#hits-'+id+' input:checked')].map(el=>Number(el.value))
       if(!indices.length)return notify('请先勾选要打开的文件或文件夹')
       submitting=true
       try{

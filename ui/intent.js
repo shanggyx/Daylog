@@ -1,13 +1,22 @@
 'use strict'
 // Only named applications can be launched. No command line or executable path is taken from the model.
-const appCatalog={
+const systemApps={
+  taskManager:['任务管理器','任务管理器','Task Manager','taskmgr'],devices:['设备管理器','设备管理器','设备管理','devmgmt.msc'],
+  diskManager:['磁盘管理','磁盘管理','磁盘管理器','diskmgmt.msc'],services:['服务管理','服务管理','服务管理器','services.msc'],
+  events:['事件查看器','事件查看器','事件日志','eventvwr.msc'],resources:['资源监视器','资源监视器','resmon'],
+  systemInfo:['系统信息','系统信息','msinfo32'],control:['控制面板','控制面板','Control Panel'],
+  network:['网络连接','网络连接','网络适配器','ncpa.cpl'],environment:['环境变量','环境变量','系统环境变量','编辑环境变量'],
+  startup:['启动应用设置','启动应用设置','启动项','开机启动项'],sound:['声音设置','声音设置','音量设置'],
+  bluetooth:['蓝牙设置','蓝牙设置','蓝牙'],display:['显示设置','显示设置','屏幕设置']
+}
+const appCatalog={...systemApps,
   qq:['QQ','QQ'],wechat:['微信','微信','WeChat','Weixin'],feishu:['飞书','飞书','Feishu','Lark'],
   doubao:['豆包','豆包','Doubao'],hunyuan:['混元','腾讯混元','混元','Hunyuan'],yuanbao:['元宝','腾讯元宝','元宝','Yuanbao'],
   chrome:['Chrome','谷歌浏览器','Chrome'],edge:['Edge','Edge','微软浏览器'],code:['VS Code','VS Code','vscode','Visual Studio Code'],
   notepad:['记事本','记事本','Notepad'],calc:['计算器','计算器','Calculator'],
   deepseek:['DeepSeek','DeepSeek','深度求索'],chatgpt:['ChatGPT','ChatGPT'],gemini:['Gemini','Gemini']
 }
-const shortcutCatalog={...appCatalog,qqGroup:['QQ 群聊'],wechatGroup:['微信群聊'],folder:['找文件夹'],pick:['多选文件']}
+const shortcutCatalog={...appCatalog,programs:['打开应用'],system:['系统工具'],folder:['找文件夹'],pick:['多选文件']}
 function appKey(s){
   return Object.keys(appCatalog).find(k=>appCatalog[k].slice(1).some(a=>a.toLowerCase()===s.trim().toLowerCase()))
 }
@@ -17,17 +26,18 @@ function mentionedApps(text){
     const pattern=aliases.map(a=>a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).map(a=>/^[a-z]/i.test(a)?'(?<![a-z0-9_])'+a+'(?![a-z0-9_])':a).join('|')
     for(const m of text.matchAll(new RegExp(pattern,'ig')))hits.push({id,index:m.index})
   }
-  for(const hit of hits){
-    if(['qq','wechat'].includes(hit.id)&&/^(?:微信|wechat|weixin|qq)\s*(?:里|中)?的?\s*(?:群聊|群组|群|[^，,、；;\n]{1,18}群(?:聊|组)?(?:$|[，,、；;\s]))/i.test(text.slice(hit.index)))hit.id+='Group'
-  }
+  if(groupRequest(text))return []
   if(!hits.length){
     const plan=desktopIntent(text)
-    if(plan?.kind==='qq'&&plan.name)return ['qqGroup']
+    if(plan?.kind==='programs')return [plan.system?'system':'programs']
     if(plan?.kind==='pick')return [plan.folder?'folder':'pick']
     if(plan?.kind==='files'&&plan.type==='folder')return ['folder']
     if(plan?.kind==='files'&&plan.names.length>1)return ['pick']
   }
   return hits.sort((a,b)=>a.index-b.index).map(hit=>hit.id)
+}
+function groupRequest(text){
+  return /(?:微信|WeChat|Weixin|QQ)\s*[^，,；;\n]{0,32}群|(?:打开|进入|定位|查找|搜索|切到|调出|^)\s*群聊/i.test(text)&&!/(?:文件夹|文件|目录|文档)$|\.\w{1,10}$/i.test(text)
 }
 function conflictsWithLaunch(text){
   return /(?:不要|不用|别|无需|不想|不需要|禁止|避免|不必|不准|莫|不许|停止|取消)\s*(?:再|帮我|给我|去|直接|自动)*\s*(?:打开|启动|开启|查找|搜索|定位|调出|切到)|\b(?:never|not|don't|dont)\b|(?:并且?|然后|之后|顺便|同时|再|[,，；;。])\s*(?:帮我|给我)?\s*(?:总结|生成|翻译|整理|提取|查看|读取|分析|发送|发消息|修改|删除|编辑|转发|导出|下载)|(?:总结|分析|读取|提取|整理|查看).{0,12}(?:聊天|消息|讨论|记录)|(?:群聊|群).{0,24}(?:总结|发消息|聊天记录|讨论了什么|发一条|发送)/i.test(text)
@@ -56,22 +66,19 @@ function desktopIntent(input,explicit=false){
     /(?:不要|别|不必|不用|不准|禁止|避免|不许|无需|不想|不需要|取消|停止|莫|never|not|don't|dont)/i.test(raw)||
     Object.values(appCatalog).some(([, ...aliases])=>aliases.some(a=>body.toLowerCase().startsWith(a.toLowerCase())))
   ))return {kind:'clarify'}
+  if(!direct&&groupRequest(body))return {kind:'clarify',group:true}
   if(!direct&&!search){
-    const targets=body.split(/\s*(?:、|[,，;；]|以及|还有|和|与|\band\b)\s*/i).map(s=>appKey(s.replace(/^(?:打开|启动)\s*/,'')))
-    if(targets.length&&targets.length<=8&&targets.every(Boolean)&&!(targets.length===1&&targets[0]==='qq'))return {kind:'apps',ids:[...new Set(targets)]}
+    const targets=body.split(/\s*(?:、|[,，;；]|以及|还有|和|与|\band\b)\s*/i).map(s=>appKey(s)||appKey(s.replace(/^(?:打开|启动)\s*/,'')))
+    if(targets.length&&targets.length<=8&&targets.every(Boolean))return {kind:'apps',ids:[...new Set(targets)]}
   }
-  if(!direct&&/^(?:微信|WeChat|Weixin).*群/i.test(body)&&!/(?:文件夹|文件|目录|文档)$|\.\w+$/.test(body)){
-    const name=clean(body.replace(/^(?:微信|WeChat|Weixin)\s*(?:里(?:面)?|中|上)?\s*的?\s*/i,'').replace(/^(?:群聊|群组|群)\s*[：:]?\s*/,'').replace(/(?:的)?(?:群聊|群组)$/,''))
-    if(!name||/^(某个|指定|一个|某)$/.test(name))return {kind:'needGroup',app:'wechat'}
-    return {kind:'wechat',name}
-  }
-  // A bare QQ request opens the client. A group lookup must have a group marker.
-  if(!direct&&/^QQ$/i.test(body)&&!search)return {kind:'qq',name:''}
-  if(!direct&&/^(?:QQ.*群|群聊)/i.test(body)&&!/(?:文件夹|文件|目录|文档)$|\.\w+$/.test(body)){
-    const name=body.replace(/^QQ\s*(?:里(?:面)?|中|上)?\s*的?\s*/i,'').replace(/^(?:群聊|群号|群组|群)\s*[：:]?\s*/,'').replace(/(?:的)?(?:群聊|群组)$/,'')
-    const target=clean(name)
-    if((!target||/^(某个|指定|一个|某)$/.test(target))&&body.includes('群'))return {kind:'needGroup'}
-    return {kind:'qq',name:target}
+  if(!direct){
+    const app=body.match(/^(系统工具|系统设置|应用程序|应用|软件|App\b)\s*[：:]?\s*(.*)$/i)
+    const common=/^(?:OBS(?: Studio)?|剪映(?:专业版)?|Cursor|Antigravity|Probe|SG Harness|Daylog|拾光|Everything|Photoshop|Steam|Notion|钉钉|WPS|网易云音乐)$/i
+    if(app&&!/文件夹|文件|文档|目录/.test(body)||common.test(body)){
+      const name=clean(app?app[2]:body)
+      if(name.length>80||/[\\/\x00-\x1f:|*?"<>，,；;]|然后|并且|顺便|再帮|启动后/.test(name))return {kind:'clarify'}
+      return {kind:'programs',name,system:!!app&&app[1].startsWith('系统')}
+    }
   }
   direct=direct||/^[“"']?[A-Za-z]:[\\/]/.test(body)
   // Additional instructions take precedence over a filename in automatic mode.
@@ -135,11 +142,11 @@ function simpleIntent(text){
   if(!plan)return null
   if(plan.kind==='clarify')return plan
   if(/(?:并且?|然后|再|顺便|同时|[，,；;])\s*(?:帮我)?(?:删除|修改|覆盖|清空|移动|发送|发消息|运行|执行|重命名)/.test(text))return null
-  if(['pick','known','needName','needGroup','apps'].includes(plan.kind))return plan
-  if(!['qq','wechat','files'].includes(plan.kind))return null
-  const names=plan.kind!=='files'?[plan.name]:plan.names
+  if(['pick','known','needName','programs','apps'].includes(plan.kind))return plan
+  if(plan.kind!=='files')return null
+  const names=plan.names
   if(names.some(n=>n.length>180||/(?:帮我|哪[儿里]|应该|上次|之前|最近|昨天|刚才|好像|可能|记得|不确定|那个|然后|顺便|再帮|并且|有个|帮忙|能否|我想|发消息|发送|并发|中有|报错|有\s*bug|思路)/i.test(n)))return null
-  if(plan.kind!=='files'||plan.names.length>1||plan.type!=='any')return plan
+  if(plan.names.length>1||plan.type!=='any')return plan
   return /^(?:[a-z]:[\\/]|[\w.-]+$)|\.[\w-]{1,12}$/i.test(names[0])||/["“「《]/.test(text)?plan:null
 }
 // Only standalone, explicit requests for documents are eligible inside chat.
@@ -149,4 +156,4 @@ function localDocument(text){
   const plan=simpleIntent(text)
   return plan?.kind==='files'&&plan.type!=='folder'&&plan.names.length>0&&plan.names.every(n=>/\.(?:pdf|docx|xlsx|pptx|md|txt|csv|png|jpe?g|mp4|wav|mp3)$/i.test(n)&&!/[，,;；。]|然后|并且|总结|分析|删除|修改|执行|发送|下载/.test(n))
 }
-if(typeof module!=='undefined')module.exports={localDocument,desktopIntent,simpleIntent,appCatalog,appKey,mentionedApps,shortcutCatalog,conflictsWithLaunch}
+if(typeof module!=='undefined')module.exports={systemApps,groupRequest,localDocument,desktopIntent,simpleIntent,appCatalog,appKey,mentionedApps,shortcutCatalog,conflictsWithLaunch}

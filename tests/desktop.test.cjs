@@ -2,17 +2,16 @@ const test=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
 const {setTimeout:wait}=require('node:timers/promises')
 const {Desktop,searchFiles,desktopIntent:parse}=require('../lib/desktop.cjs')
-const {openQQ}=require('../lib/qq.cjs')
 const {TaskHub}=require('../lib/tasks.cjs')
 function fixture(t){
   const base=fs.mkdtempSync(path.join(os.tmpdir(),'daylog-local-'))
   const stores=[]
   t.after(()=>{for(const h of stores)if(!h.closed)h.close();fs.rmSync(base,{recursive:true,force:true})})
-  const root=path.join(base,'desk'),privateDir=path.join(root,'private'),opened=[],shown=[],groups=[]
+  const root=path.join(base,'desk'),privateDir=path.join(root,'private'),opened=[],shown=[]
   for(const dir of [privateDir,'A','B','A/课程笔记','B/课程笔记','A/项目清单'].map(p=>path.resolve(root,p)))fs.mkdirSync(dir,{recursive:true})
   for(const name of ['A/周报.pdf','B/方案.txt','A/工具.cmd','private/账户.txt','A/另一份周报.pdf'])fs.writeFileSync(path.join(root,name),'fixture')
   const desktop=new Desktop({roots:()=>[[root]],directories:{desktop:root},blocked:[privateDir],
-    pick:async()=>[],open:p=>{opened.push(p)},reveal:p=>shown.push(p),qq:async name=>{groups.push(name);return {status:'done'}}})
+    pick:async()=>[],open:p=>{opened.push(p)},reveal:p=>shown.push(p),apps:{open:async id=>{opened.push(id);return {status:'done'}}}})
   const bridge={info:()=>({installed:false,router:false}),launch:()=>assert.fail('T3 called')}
   const make=()=>{const h=new TaskHub(path.join(base,'tasks.db'),null,{desktop,bridge});stores.push(h);return h}
   const hub=make()
@@ -25,17 +24,15 @@ function fixture(t){
     }
     throw Error('local task timeout')
   }
-  return {hub,make,run,root,desktop,opened,shown,groups}
+  return {hub,make,run,root,desktop,opened,shown}
 }
 test('route everyday tasks without an engineering project',()=>{
   assert.deepEqual(parse('帮我找一下 JobPrepare 文件夹'),{kind:'files',type:'folder',names:['JobPrepare'],search:true})
   assert.deepEqual(parse('打开几个文件'),{kind:'pick',folder:false})
   assert.equal(parse('打开一个我不确定在哪儿的文件夹').kind,'needName')
   assert.deepEqual(parse('打开 QQ 文件夹'),{kind:'files',type:'folder',names:['QQ'],search:false})
-  assert.deepEqual(parse('打开 QQ'),{kind:'qq',name:''})
-  assert.equal(parse('打开 QQ 的某个群聊').kind,'needGroup')
-  assert.deepEqual(parse('打开 QQ 的学习交流群'),{kind:'qq',name:'学习交流群'})
-  assert.deepEqual(parse('打开 QQ 群聊 123456'),{kind:'qq',name:'123456'})
+  assert.deepEqual(parse('打开 QQ'),{kind:'apps',ids:['qq']})
+  for(const request of ['打开 QQ 的某个群聊','打开 QQ 的学习交流群','打开 QQ 群聊 123456'])assert.equal(parse(request).kind,'clarify')
   assert.equal(parse('打开我的文档').kind,'known')
   assert.equal(parse('打开下载').name,'下载')
   assert.deepEqual(parse('打开 “笔记，A.pdf” 和作品集.pdf').names,['笔记，A.pdf','作品集.pdf'])
@@ -49,16 +46,15 @@ test('route everyday tasks without an engineering project',()=>{
   assert.equal(parse('查找代码中的 bug'),null)
 })
 test('auto opens exact local targets and never requests a T3 project, model or reviewer',async t=>{
-  const {hub,desktop,run,root,opened,groups}=fixture(t)
+  const {hub,desktop,run,root,opened}=fixture(t)
   assert.equal((await run('打开项目清单文件夹',{review:'unavailable'})).status,'done')
   assert.deepEqual(opened,[path.join(root,'A','项目清单')])
   assert.equal((await run('打开周报.pdf 和方案.txt')).status,'done')
   assert.equal(opened.length,3)
   hub.setProject(root)
-  assert.equal((await run('打开 QQ 群聊 课程群',{preview:true})).status,'preview')
-  assert.deepEqual(groups,[])
-  assert.equal((await run('打开 QQ 群聊 课程群')).status,'done')
-  assert.deepEqual(groups,['课程群'])
+  assert.equal((await run('打开 QQ',{preview:true})).status,'preview')
+  assert.throws(()=>hub.add({route:'desktop',text:'打开 QQ 群聊 课程群'}),/自行搜索/)
+  assert.equal(opened.length,3)
   assert.equal((await run('打开几个文件')).status,'cancelled')
   desktop.pick=async()=>opened.slice(1)
   assert.equal((await run('打开几个文件')).status,'done')
@@ -123,42 +119,29 @@ test('cancelling local picker suppresses later effects and missing group names s
   await wait(60)
   assert.equal(hub.get(id).status,'cancelled')
   assert.deepEqual(opened,[])
-  assert.throws(()=>hub.add({text:'打开 QQ 群聊',route:'auto'}),/群名/)
+  assert.throws(()=>hub.add({text:'打开 QQ 群聊',route:'auto'}),/自行搜索/)
 })
-test('QQ accepts group data separately, reports ambiguity and never uses message actions',async()=>{
-  const name='日程 $test & 中文'
-  for(const stdout of ['results','search','window','unavailable','group']){
-    const result=await openQQ(name,undefined,async(exe,args,options)=>{
-      assert.equal(options.env.DAYLOG_QQ_GROUP,name)
-      assert.equal(args.join(' ').includes(name),false)
-      assert.doesNotMatch(args.join(' '),/SendKeys|Set-Clipboard/i)
-      return {stdout}
-    })
-    assert.equal(result.status,stdout==='group'?'done':'attention')
+test('group requests never launch a client and app batches preview before opening',async t=>{
+  const {desktop,run,hub}=fixture(t),seen=[]
+  desktop.apps.open=async id=>{seen.push(id);return {status:'done',answer:id}}
+  for(const text of ['打开微信的课程群','打开微信群聊','打开 QQ 群聊 课程群','打开微信群聊 课程群']){
+    assert.equal(parse(text).kind,'clarify')
+    assert.ok((await hub.submit({route:'auto',text})).clarify)
+    assert.ok((await hub.submit({route:'desktop',text})).clarify)
   }
-  await assert.rejects(openQQ('bad\nname'))
-})
-
-
-test('WeChat groups and application batches stay on local routes, preview never opens apps',async t=>{
-  const {desktop,run}=fixture(t),seen=[]
-  desktop.launchApp=async(id,name)=>{seen.push([id,name]);return {status:'done',answer:id}}
-  assert.deepEqual(parse('打开微信的课程群'),{kind:'wechat',name:'课程群'})
-  assert.deepEqual(parse('打开微信群聊'),{kind:'needGroup',app:'wechat'})
   assert.equal((await run('打开飞书、豆包和混元',{preview:true})).status,'preview')
   assert.deepEqual(seen,[])
-  assert.equal((await run('打开微信群聊 课程群')).status,'done')
   assert.equal((await run('打开飞书、豆包和混元')).status,'done')
-  assert.deepEqual(seen,[['wechat','课程群'],['feishu',''],['doubao',''],['hunyuan','']])
+  assert.deepEqual(seen,['feishu','doubao','hunyuan'])
 })
 test('sliding mentions rank by occurrence, exclude previews and expire at the 24h boundary',async t=>{
   const {hub,run,make}=fixture(t)
   const now=Date.now()
   hub.noteMentions('QQ QQ QQ QQ',now-86400000)
   hub.noteMentions('打开飞书，豆包，豆包，飞书，混元',now-2000)
-  hub.noteMentions('微信群聊 微信群聊，微信，微信，微信',now-10)
+  hub.noteMentions('微信，微信，微信',now-10)
   const top=hub.frequent(now)
-  assert.deepEqual(top.map(x=>[x.app,x.n]),[['wechat',3],['wechatGroup',2],['doubao',2]])
+  assert.deepEqual(top.map(x=>[x.app,x.n]),[['wechat',3],['doubao',2],['feishu',2]])
   await run('打开飞书',{preview:true})
   assert.deepEqual(hub.frequent().map(x=>x.app),top.map(x=>x.app))
   hub.close()
@@ -166,19 +149,20 @@ test('sliding mentions rank by occurrence, exclude previews and expire at the 24
   assert.deepEqual(reopened.frequent(now).map(x=>x.app),top.map(x=>x.app))
   assert.equal(reopened.frequent(now+86400000).length,0)
 })
-test('app names cannot become commands, web fallbacks are fixed and group names stay outside scripts',async()=>{
-  const {openApp}=require('../lib/qq.cjs')
+test('only known launch targets are accepted, with no client automation',async()=>{
+  const {AppLauncher}=require('../lib/app-launcher.cjs')
   const {decode}=require('../lib/intent-router.cjs')
   const sites=[]
   const runner=async(exe,argv,{env})=>{
-    assert.equal(argv.join(' ').includes('test $abc'),false)
-    if(env.DAYLOG_DESKTOP_APP==='wechat')return {stdout:'group'}
+    assert.doesNotMatch(argv.join(' '),/SendKeys|SendMessage|AppActivate|UIAutomation|FromScreen|SetForegroundWindow/i)
+    if(env.DAYLOG_DESKTOP_APP==='wechat')return {stdout:'running'}
     return {stdout:'unavailable'}
   }
-  assert.equal((await openApp('wechat','test $abc',undefined,runner)).status,'done')
-  for(const id of ['hunyuan','doubao'])await openApp(id,'',undefined,runner,u=>sites.push(u))
+  const apps=new AppLauncher({openExternal:u=>sites.push(u)},{runner})
+  assert.equal((await apps.open('wechat')).status,'attention')
+  for(const id of ['hunyuan','doubao'])await apps.open(id)
   assert.deepEqual(sites,['https://hunyuan.tencent.com/','https://www.doubao.com/chat/'])
-  await assert.rejects(openApp('cmd.exe','',undefined,runner))
+  await assert.rejects(apps.open('cmd.exe'))
   assert.throws(()=>decode('{"kind":"apps","names":["cmd.exe"]}','打开 cmd.exe'))
   assert.throws(()=>decode('{"kind":"apps","names":["飞书"]}','打开豆包'))
   assert.deepEqual(decode('{"kind":"apps","names":["飞书"]}','请帮忙打开飞书').plan.ids,['feishu'])
@@ -198,5 +182,5 @@ test('negative and compound instructions never trigger chat or app launching',as
   }
   assert.ok((await hub.submit({route:'auto',text:'打开微信群 产品群 并总结记录'})).clarify)
   assert.equal(hub.snapshot().jobs.length,0)
-  assert.deepEqual(mentionedApps('打开群聊 产品群'),['qqGroup'])
+  assert.deepEqual(mentionedApps('打开群聊 产品群'),[])
 })

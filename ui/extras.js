@@ -361,18 +361,28 @@ function liveView(){
   return !switching&&state&&currentPeriod().unit==='live'&&(view==='home'||(view==='history'&&!filters.all))
 }
 async function liveRefresh(){
-  if(!liveView()||liveBusy||modelJob||modal.open||document.hidden||view==='history'&&document.activeElement?.id==='query')return
+  const inSearch=()=>view==='history'&&document.activeElement?.id==='query'
+  if(!liveView()||liveBusy||modelJob||modal.open||document.hidden||inSearch())return
   liveBusy=true
-  const n=seq
+  const n=seq,generation=sessionInfo?.generation
+  const marker=$('#liveState')
+  if(marker&&!state.demo)marker.textContent='正在后台同步，先显示已加载的记录'
   try{
     if(!state.demo){
       const results=await call('sync')
-      if(results.some(item=>item.error))notify('部分来源同步失败，可在数据源查看')
+      if(n===seq&&liveView()&&results.some(item=>item.error))notify('部分来源同步失败，可在数据源查看')
     }
-    if(n!==seq||!liveView()||modal.open)return
-    await render(false,main.scrollTop)
-    if(liveBudget&&liveView()&&view==='home')await generateSummary(true)
-  }finally{liveBusy=false}
+  }finally{
+    liveBusy=false
+    if($('#liveState'))$('#liveState').textContent=''
+  }
+  if(generation!==sessionInfo?.generation||switching||modal.open||inSearch()||!['home','history'].includes(view))return
+  // Re-read the *current* window after the last folder commits. Never restore
+  // the live range over a newer date, filter or account.
+  if(n!==seq&&document.activeElement?.matches('input,textarea,select'))return
+  const same=n===seq
+  await render(false,main.scrollTop)
+  if(same&&liveBudget&&liveView()&&view==='home')await generateSummary(true)
 }
 setInterval(()=>liveRefresh().catch(fail),60000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveRefresh().catch(fail)})

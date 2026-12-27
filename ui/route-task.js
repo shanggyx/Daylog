@@ -16,6 +16,7 @@
       return {route,message,source,advice:advice.label,margin:advice.margin}
     }
     if(!raw)return result('empty')
+    if(/群/.test(raw)&&desktop(raw)?.group)return result('clarify','拾光不再定位群聊。可以打开微信或 QQ 后，在客户端自行搜索。','guard')
     if(raw.includes('【资料引用'))return result('clarify','已插入本机资料。请核对内容后手动选择执行方式，自动分流不会发送选段。','guard')
     if(raw.includes('【工作回顾'))return result('clarify','回顾已插入，自动分流不会转发工作记录。请先核对并手动选择执行方式。','guard')
     const proposed=daily.suggest(raw)

@@ -109,8 +109,8 @@ function center(){
     open:p=>smoke?'测试模式不打开真实文件':shell.openPath(p),
     reveal:p=>{if(!smoke)shell.showItemInFolder(p)},
     pick:async folder=>smoke?[]:(await dialog.showOpenDialog(win,{title:folder?'选择文件夹':'选择要打开的文件',properties:folder?['openDirectory']:['openFile','multiSelections']})).filePaths,
-    launchApp:smoke?async(id)=>({status:'done',answer:'模拟打开 '+id}):(id,name,signal)=>require('./lib/qq.cjs').openApp(id,name,signal,undefined,url=>shell.openExternal(url)),
-    qq:smoke?async()=>({status:'attention',note:'测试模式不操作 QQ'}):require('./lib/qq.cjs').openQQ
+    apps:smoke?{find:async()=>[],open:async id=>({status:'done',answer:'模拟打开 '+id})}:
+      new (require('./lib/app-launcher.cjs').AppLauncher)(shell)
   })
   return hub=new TaskHub(accounts.file(),safeStorage,{desktop,key:accounts.master})
 }

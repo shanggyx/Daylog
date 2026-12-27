@@ -189,7 +189,7 @@ async function render(focus=false,scroll,keepComposer=false){
   }
   if(view==='history'&&filters.source&&!Object.hasOwn(st.labels,filters.source)&&!st.plugins.some(p=>p.id===filters.source))filters.source=''
   if(['home','history'].includes(view)){
-    const result=await call('query',{...currentPeriod(),history:view==='history',...(view==='history'?filters:{})})
+    const result=await call('query',{...currentPeriod(),history:view==='history',...(view==='history'?filters:{previewRows:6})})
     if(n!==seq)return
     if(view==='history'&&filters.page>0&&!result.rows.length){
       filters.page=Math.max(0,Math.ceil(result.total/40)-1)
@@ -337,7 +337,9 @@ async function act(a,v){
     case 'unit':
       if(v==='custom')return periodDialog()
       if(currentPeriod().unit===v)return
-      stopModels();remember();setPeriod({unit:v})
+      stopModels();remember()
+      const fromLive=currentPeriod().unit==='live'
+      setPeriod(fromLive&&v==='hour'?{unit:v,date:homeDate(),hour:new Date().getHours()}:{unit:v})
       if(v==='live'){await render();return liveRefresh()}
       break
     case 'applyPeriod':case 'periodNow':{

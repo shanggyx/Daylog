@@ -89,7 +89,7 @@ test('malformed tools, injected fields and invented targets are rejected without
   assert.equal(hub.snapshot().jobs.length,0)
   assert.deepEqual(effects,[])
   assert.equal(decode('{"kind":"files","type":"file","names":[".gitignore"]}','找到 .gitignore').plan.search,true)
-  assert.equal(decode('{"kind":"qq","name":"考研"}','去 QQ 看看考研群').plan.name,'考研')
+  assert.equal(decode('{"kind":"qq","name":"考研"}','去 QQ 看看考研群').route,'clarify')
 })
 test('engineering still needs a project and writing uses original text with the chosen execution profile',async t=>{
   const {hub,ask,dir}=setup(t)
