@@ -34,8 +34,8 @@ function workBar(title,history=false){
   const action=btn('nav',icon('list-filter')+'管理来源','outline','plugins')
   const tabs='<div class="history-tabs flex">'+[['home','整体概览'],['history','历史明细']].map(([id,t])=>btn('nav',t,view===id?'selected':'',id)).join('')+grow+
     '<span class="sub" role="status" id="liveState">'+(liveBusy?'正在后台同步，先显示已加载的记录':'')+'</span>'+
-    (state.hidden?btn('loadSaved',icon('archive-restore')+'加载已保存副本 · '+Object.values(state.pendingCounts).reduce((a,b)=>a+b,0)+' 条','link'):'')+'</div>'
-  return heading('历史记录',(!history&&!state.demo&&!rootKeys().length?addRoots():'')+action+syncBtn())+tabs+(history?'':periodRow(false))
+    (state?.hidden?btn('loadSaved',icon('archive-restore')+'加载已保存副本 · '+Object.values(state.pendingCounts).reduce((a,b)=>a+b,0)+' 条','link'):'')+'</div>'
+  return heading('历史记录',(!history&&state&&!state.demo&&!rootKeys().length?addRoots():'')+action+syncBtn())+tabs+(history?'':periodRow(false))
 }
 function periodRow(history){
   return '<div class="period-row flex"><b>'+(history?'筛选范围':'总结范围')+'</b>'+dates()+

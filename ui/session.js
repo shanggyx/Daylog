@@ -130,17 +130,23 @@ async function start(){
     document.body.className='session-ended'
     document.body.textContent='登录已到期，正在锁定工作区…'
   })
+  window.daylog.onLiveChange(generation=>{
+    if(generation===sessionInfo?.generation&&liveView())queueLive()
+  })
   window.daylog.onSize(showWindowState)
   window.daylog.onNavigate(direction=>navigate(direction).catch(fail))
   showWindowState(await call('size'))
   sessionInfo=await call('session')
   if(sessionInfo.locked)return loginPage()
-  await restoreQueues()
   accountButton()
   document.body.className=''
   const page=sessionInfo.position
   custom=null;hour=new Date().getHours();detailPeriod={date:homeDate(),unit:'day',hour,custom}
   if(page)applyPosition(page)
+  const initial=seq
+  if(view==='home'||view==='history')paintHistoryShell()
+  await restoreQueues()
+  if(seq!==initial||switching)return
   try{await render(false,page?.scroll)}
   catch(e){
     if(!page)throw e

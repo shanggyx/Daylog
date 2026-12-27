@@ -202,3 +202,7 @@ aside .new{gap:6px;padding-inline:9px}
 .chat-working{width:13px;height:13px;border:2px solid #9299a34a;border-top-color:currentColor;animation:daylog-working .85s linear infinite}
 @keyframes daylog-working{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.chat-working{animation:none}}
+
+.record-loading{display:flex;align-items:center;justify-content:center;gap:10px;min-height:148px}
+.record-loading .chat-working{width:17px;height:17px;color:var(--orange)}
+#liveState{display:inline-flex;align-items:center;gap:7px}

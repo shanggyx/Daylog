@@ -185,8 +185,13 @@ const chatDrafts=require('./lib/draft-buffer.cjs').chatRequestQueue(postRequest,
 function request(action,arg){return chatDrafts.request(action,arg)}
 function postRequest(action,arg){
   if(!worker){
-    worker=new Worker(path.join(__dirname,'lib/worker.cjs'),{workerData:{blocked:smoke?[]:[accounts.root,app.getPath('userData')],file:accounts.file(),key:accounts.master,signedIn:!!accounts.user}})
-    worker.on('message',({n,error,data})=>{
+    worker=new Worker(path.join(__dirname,'lib/worker.cjs'),{workerData:{liveEvents:true,blocked:smoke?[]:[accounts.root,app.getPath('userData')],file:accounts.file(),key:accounts.master,signedIn:!!accounts.user}})
+    const activeWorker=worker
+    worker.on('message',({n,error,data,dirty})=>{
+      if(dirty){
+        if(worker===activeWorker&&win&&!win.isDestroyed()&&!accounts.changing&&!accounts.expired())win.webContents.send('daylog-live',accounts.generation)
+        return
+      }
       const cb=pending.get(n)
       if(cb){pending.delete(n);error?cb.reject(Error(error)):cb.resolve(data)}
     })
@@ -742,7 +747,7 @@ async function handle(action,arg,generation) {
     case 'state':{const state=await request('state');if(!state.demo)center();state.browsers=pathsFor.browsers(smoke?{LOCALAPPDATA:app.getPath('userData')}:process.env);return state}
     case 'syncTree':originals.clear();return request(action,arg)
     case 'readWorkflow':case 'saveWorkflow':
-    case 'createFileTool':case 'editTool':case 'sourceCounts':case 'syncOne':case 'query':case 'shift':case 'note':case 'runBuiltins':case 'run':case 'sync':
+    case 'createFileTool':case 'editTool':case 'sourceCounts':case 'liveSync':case 'syncOne':case 'query':case 'shift':case 'note':case 'runBuiltins':case 'run':case 'sync':
       return request(action,arg)
     default:throw Error('不支持的操作')
   }

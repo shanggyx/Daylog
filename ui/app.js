@@ -38,7 +38,16 @@ function notify(message){
   clearTimeout(el.timer)
   el.timer=setTimeout(()=>el.textContent='',3500)
 }
-function fail(e){notify(e.message||String(e))}
+function fail(e){
+  const pending=main.querySelector('.record-loading')
+  if(pending&&main.dataset.waiting===String(seq)){
+    delete main.dataset.waiting
+    pending.removeAttribute('aria-busy')
+    pending.textContent='记录加载失败'
+    pending.insertAdjacentHTML('beforeend',btn('retryHistory','重新加载','outline'))
+  }
+  notify(e.message||String(e))
+}
 function draw(){passwordControls();lucide.createIcons()}
 modal.addEventListener('close',()=>{
   const secret=modal.querySelector('#secret')
@@ -81,7 +90,7 @@ function home(){
   const r=data.report,s=r.sources,when=new Date(date+'T00:00:00')
   return workBar('整体概览')+
   `<div class="hero">
-    <div class="label flex">${icon('sunrise')}${unit==='day'?dateText(when)+'　星期'+'日一二三四五六'[when.getDay()]:r.date}</div>
+    <div class="label flex">${icon('sunrise')}${unit==='day'?dateText(when)+'　星期'+'日一二三四五六'[when.getDay()]:unit==='live'?'<span class="live-time">'+esc(r.date)+'</span>':r.date}</div>
     <h2>${unit==='day'&&date===homeDate()?'今日工作摘要':({live:'实时工作摘要',hour:'小时工作摘要',day:'当日工作摘要',week:'本周工作摘要',month:'本月工作摘要',year:'年度工作摘要',custom:'自定义时段总结'})[unit]}</h2>
     <p>${esc(r.summary)}</p>
     <div class="flex">${r.count?btn('copyReport',icon('copy')+'复制摘要','primary')+btn('export',icon('download')+'导出 Markdown','outline'):btn('nav',(Object.keys(state.sources).length?'查看来源状态':'连接应用')+icon('arrow-up-right'),'primary','plugins')}</div>
@@ -100,17 +109,27 @@ function home(){
     </div>
   </div>${r.count?reports():''}`
 }
-function historyView(){
+function loadingRecords(){
+  return '<div class="record-loading sub" role="status" aria-busy="true"><span class="chat-working" aria-hidden="true"></span>正在加载记录…</div>'
+}
+function paintHistoryShell(){
+  sidebar()
+  main.classList.remove('chat-mode')
+  const header=view==='history'?historyView(true):workBar('整体概览')+'<div class="card">'+loadingRecords()+'</div>'
+  main.innerHTML='<div class="wrap">'+header+'</div>'
+  draw()
+}
+function historyView(loading=false){
   return workBar('历史记录',true)+
     '<div class="flex filter-meta"><div class="seg">'+btn('scope','全部时间',filters.all?'sel':'','all')+btn('scope','按时段',!filters.all?'sel':'','period')+'</div>'+
     btn('includeFilter',icon(filters.included?'check-square':'square')+'只看参与总结的记录',filters.included?'participating outline':'outline')+grow+btn('resetFilters',icon('rotate-ccw')+'重置筛选','link')+'</div>'+
     (filters.all?'':periodRow(true))+
     `<div class="filter"><input type="search" id="query" placeholder="搜索标题、详情、应用名称" maxlength="150" value="${esc(filters.q)}">
     <div class="seg">${btn('exact','模糊搜索',!filters.exact?'sel':'','0')}${btn('exact','精确匹配',filters.exact?'sel':'','1')}</div>
-    <select id="source"><option value="">全部来源</option>${Object.entries({...state.labels,...Object.fromEntries(state.plugins.filter(p=>p.kind==='source').map(p=>[p.id,p.name]))}).map(([id,name])=>`<option value="${id}" ${filters.source===id?'selected':''}>${esc(name)}</option>`).join('')}</select></div>
-    <div id="matches" class="card">${cardTitle('找到 '+data.total+' 条记录','<span class="sub">'+(filters.exact?'完整字段匹配，忽略大小写':'支持按顺序跳字搜索')+'</span>')}
+    <select id="source"><option value="">全部来源</option>${Object.entries({...state?.labels,...Object.fromEntries((state?.plugins||[]).filter(p=>p.kind==='source').map(p=>[p.id,p.name]))}).map(([id,name])=>`<option value="${id}" ${filters.source===id?'selected':''}>${esc(name)}</option>`).join('')}</select></div>
+    <div id="matches" class="card">`+(loading?loadingRecords()+'</div>':`${cardTitle('找到 '+data.total+' 条记录','<span class="sub">'+(filters.exact?'完整字段匹配，忽略大小写':'支持按顺序跳字搜索')+'</span>')}
     ${data.total?rows(data.rows,true):empty('没有符合条件的记录')+btn('resetFilters','清除筛选','outline')+btn('nav','管理数据源','link','plugins')}
-    <div class="pager">${filters.page?btn('page','上一页','outline',-1):''}${data.total>40?'第 '+(filters.page+1)+' 页':''}${(filters.page+1)*40<data.total?btn('page','下一页','outline',1):''}</div></div>`
+    <div class="pager">${filters.page?btn('page','上一页','outline',-1):''}${data.total>40?'第 '+(filters.page+1)+' 页':''}${(filters.page+1)*40<data.total?btn('page','下一页','outline',1):''}</div></div>`)
 }
 function reports(){
   const r=data.report
@@ -168,7 +187,15 @@ async function navigate(direction){
 async function render(focus=false,scroll,keepComposer=false){
   clearTimeout(debounce)
   const n=++seq
+  if(view==='history'||view==='home'){
+    if(!state)paintHistoryShell()
+    else setTimeout(()=>{
+      if(n===seq&&main.dataset.waiting===String(n)&&!document.activeElement?.matches('input,textarea,select'))paintHistoryShell()
+    },120)
+    main.dataset.waiting=n
+  }
   if(!engine){engine=await call('modelRead');profilesCache=await call('profileList')}
+  if(n!==seq)return
   const st=await call('state')
   if(n!==seq)return
   if(state&&st.demo!==state.demo)resetRoutes()
@@ -197,6 +224,8 @@ async function render(focus=false,scroll,keepComposer=false){
     }
     data=result
   }
+  delete main.dataset.waiting
+  const search=main.querySelector('#query:focus')
   sidebar()
   main.classList.toggle('chat-mode',view==='chat')
   const preserve=keepComposer&&view==='chat'&&refreshConversation()
@@ -208,7 +237,8 @@ async function render(focus=false,scroll,keepComposer=false){
   centerMount()
   refreshWarning().catch(fail)
   if(scroll!==undefined)main.scrollTop=scroll
-  if(focus&&$('#query')){const input=$('#query');input.focus();input.setSelectionRange(input.value.length,input.value.length)}
+  scheduleLiveView()
+  if((focus||search)&&$('#query')){const input=$('#query');input.focus();input.setSelectionRange(input.value.length,input.value.length)}
 }
 function go(id,save=true,keepFilters=false){
   if(save&&id===view){
@@ -250,7 +280,14 @@ async function act(a,v){
     case 'recoveryDialog':return recoveryDialog()
     case 'rememberSettings':return rememberDialog()
     case 'forgetPassword':sessionInfo=await call(a);break
-    case 'loadSaved':await call('loadSaved',{});generated.clear();break
+    case 'retryHistory':return render()
+    case 'loadSaved':case 'loadOverview':{
+      const n=seq
+      paintHistoryShell()
+      try{await call('loadSaved',v?{id:v}:{});generated.clear()}
+      finally{if(n===seq)await render()}
+      return
+    }
     case 'moreRoots':{
       const result=await call('addRoot',{key:v})
       if(result&&modal.open&&modal.querySelector('[data-do="moreRoots"]')?.dataset.val===v)
@@ -274,7 +311,6 @@ async function act(a,v){
       notify(Array.isArray(result)?'同步成功 '+(result.length-failed)+' 个来源'+(failed?'，失败 '+failed+' 个，请在管理来源中查看':''):'已连接，按需点击同步')
       break
     }
-    case 'loadOverview':await call('loadSaved',{id:v});generated.clear();break
     case 'composeSteps':return workflowEditor(v)
     case 'copyFlow':return copyWorkflow()
     case 'runWorkflow':return runWorkflow(v)
@@ -340,7 +376,7 @@ async function act(a,v){
       stopModels();remember()
       const fromLive=currentPeriod().unit==='live'
       setPeriod(fromLive&&v==='hour'?{unit:v,date:homeDate(),hour:new Date().getHours()}:{unit:v})
-      if(v==='live'){await render();return liveRefresh()}
+      if(v==='live')return render()
       break
     case 'applyPeriod':case 'periodNow':{
       const input=$('#durationAmount'),n=seq
@@ -420,7 +456,7 @@ async function act(a,v){
     case 'install':{const name=await call(a);if(name){if(modal.open)modal.close();notify(name+' 已安装，请在对应页面启用')};break}
     case 'sync':{
       stopModels()
-      if(state.demo&&view!=='plugins'){notify('请先启用数据源');return go('plugins')}
+      if(state?.demo&&view!=='plugins'){notify('请先启用数据源');return go('plugins')}
       const result=await call(a)
       if(!result.length){notify('请先启用数据源');return go('plugins')}
       const errors=result.filter(s=>s.error)
@@ -504,12 +540,15 @@ document.addEventListener('change',e=>{
 let debounce,composing=false
 async function updateMatches(n){
   if(n!==seq||view!=='history'||composing)return
+  if(!state)return render(true)
   const result=await call('query',{...currentPeriod(),history:view==='history',...filters})
   if(n!==seq||view!=='history'||composing)return
   data=result
+  delete main.dataset.waiting
   const fragment=document.createElement('template')
   fragment.innerHTML=historyView()
   $('#matches').replaceWith(fragment.content.querySelector('#matches'))
+  scheduleLiveView()
   draw()
 }
 function searchChanged(e){

@@ -16,7 +16,7 @@ function noteEditor(){
     <textarea id="body" placeholder="补充详情（可选）" maxlength="1500"></textarea>
     <div id="drop"><input hidden type="file" multiple id="files">
     ${btn('pickMedia',icon('paperclip')+'添加附件','outline')} <span class="sub">文件与图片 ≤ 500 MB，视频 ≤ 1 GB</span></div>
-    <div id="drafts"></div><p class="sub" id="progress">${state.demo?'保存到个人空间，同时退出示例模式。':'附件仅存本机，模型只读取文字。'}</p>`,btn('saveNote','保存记录','primary'))
+    <div id="drafts"></div><p class="sub" id="progress">${state?.demo?'保存到个人空间，同时退出示例模式。':'附件仅存本机，模型只读取文字。'}</p>`,btn('saveNote','保存记录','primary'))
   $('#title').focus()
 }
 function preview(file,url){
@@ -183,9 +183,9 @@ function readDuration(){
 function periodPicker(){
   const {date,unit,hour,custom}=currentPeriod()
   const units='<div class="seg units">'+Object.keys(periods).map(k=>btn('unit',periods[k],unit===k?'sel':'',k)).join('')+'</div>'
-  if(unit==='live')return units+'<span class="live sub">最近 1 分钟 · 每分钟同步</span>'
+  if(unit==='live')return units+'<span class="live sub">最近 1 分钟 · 变化时同步</span>'
   if(unit==='custom')return units+btn('unit',custom.amount+' '+durationUnits[custom.scale]+icon('chevron-down'),'outline','custom')+
-    '<span class="sub">'+esc(data.period.label)+'</span>'+btn('periodNow',icon('refresh-cw')+'更新至现在','link')
+    '<span class="sub">'+esc(data?.period?.label)+'</span>'+btn('periodNow',icon('refresh-cw')+'更新至现在','link')
   const hours=unit==='hour'?'<select id="hour" aria-label="小时">'+Array.from({length:24},(_,i)=>'<option value="'+i+'" '+(i===hour?'selected':'')+'>'+pad(i)+':00</option>').join('')+'</select>':''
   return units+'<div class="dates">'+actionIcon('shift','chevron-left','上一时段','-1')+'<input type="date" id="date" aria-label="选择日期" value="'+date+'">'+hours+actionIcon('shift','chevron-right','下一时段','1')+'</div>'
 }
@@ -360,20 +360,52 @@ function stopModels(){
 function liveView(){
   return !switching&&state&&currentPeriod().unit==='live'&&(view==='home'||(view==='history'&&!filters.all))
 }
-async function liveRefresh(){
+let liveActive=false,liveTimer,livePending=false,liveFull=false,liveCheck=0
+function queueLive(full=false){
+  livePending=true
+  liveFull||=full
+  if(!liveTimer&&liveView())liveTimer=setTimeout(()=>{
+    liveTimer=null
+    liveRefresh(!liveFull).catch(fail)
+  },250)
+}
+function scheduleLiveView(){
+  if(!liveView()){
+    liveActive=false
+    clearTimeout(liveTimer);liveTimer=null
+    return
+  }
+  if(!liveActive){
+    liveActive=true
+    queueLive(true)
+  }
+}
+async function liveRefresh(changesOnly=false){
   const inSearch=()=>view==='history'&&document.activeElement?.id==='query'
   if(!liveView()||liveBusy||modelJob||modal.open||document.hidden||inSearch())return
   liveBusy=true
+  livePending=liveFull=false
+  if(!changesOnly)liveCheck=Date.now()
   const n=seq,generation=sessionInfo?.generation
   const marker=$('#liveState')
-  if(marker&&!state.demo)marker.textContent='正在后台同步，先显示已加载的记录'
+  const emptyRegion=!state.demo&&data?.total===0&&$(view==='home'?'.hero':'#matches')
+  let previous
+  if(emptyRegion){
+    previous=Array.from(emptyRegion.childNodes)
+    emptyRegion.innerHTML=loadingRecords()
+  }
+  if(marker&&!state.demo){
+    marker.innerHTML='<span class="chat-working" aria-hidden="true"></span> 正在同步变化'
+  }
   try{
     if(!state.demo){
-      const results=await call('sync')
+      const results=await call('liveSync',{changesOnly})
       if(n===seq&&liveView()&&results.some(item=>item.error))notify('部分来源同步失败，可在数据源查看')
     }
   }finally{
+    if(emptyRegion?.isConnected)emptyRegion.replaceChildren(...previous)
     liveBusy=false
+    if(livePending)queueLive()
     if($('#liveState'))$('#liveState').textContent=''
   }
   if(generation!==sessionInfo?.generation||switching||modal.open||inSearch()||!['home','history'].includes(view))return
@@ -384,5 +416,21 @@ async function liveRefresh(){
   await render(false,main.scrollTop)
   if(same&&liveBudget&&liveView()&&view==='home')await generateSummary(true)
 }
-setInterval(()=>liveRefresh().catch(fail),60000)
+// Expire a rolling minute without touching the filesystem or invoking a model.
+setInterval(()=>{
+  if(!liveView()||liveBusy||modal.open||document.hidden||modelJob||main.dataset.waiting||document.activeElement?.matches('input,textarea,select'))return
+  if(livePending||Date.now()-liveCheck>=60000)return queueLive(Date.now()-liveCheck>=60000)
+  if(data?.period.expires<=Date.now())return render(false,main.scrollTop).catch(fail)
+  // Advance the displayed window and its drill-down together while idle.
+  const stamp=$('.hero .live-time')
+  if(stamp&&data?.period.snapshot){
+    const end=Date.now(),start=end-60000
+    const format=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')+' '+d.toTimeString().slice(0,8)
+    const label=format(new Date(start))+' 至 '+format(new Date(end))
+    stamp.textContent=label
+    Object.assign(data.period,{start,end,label,snapshot:{...data.period.snapshot,end}})
+    data.report.markdown=data.report.markdown.replace(data.report.date,label)
+    data.report.date=label
+  }
+},1000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveRefresh().catch(fail)})
