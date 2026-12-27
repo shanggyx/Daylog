@@ -360,7 +360,7 @@ async function act(a,v){
       stopModels();remember()
       detailPeriod={date,unit,hour,custom}
       if(a==='onDay'){detailPeriod.date=v;detailPeriod.unit='day';v=''}
-      if(unit==='live')detailPeriod={date,hour,unit:'custom',custom:{amount:60,scale:'minute',end:data.period.end}}
+      if(unit==='live')detailPeriod={date,hour,unit:'custom',custom:data.period.snapshot}
       view='history';main.scrollTop=0;Object.assign(filters,{source:v||'',q:'',included:true,all:false,page:0});break
     case 'showAll':remember();filters.included=false;filters.page=0;break
     case 'scope':if(filters.all===(v==='all'))return;remember();filters.all=v==='all';filters.page=0;break

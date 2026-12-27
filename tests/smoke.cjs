@@ -431,7 +431,15 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   await click('nav','home')
   await until('$(".hero")&&$("#hour")')
   await click('unit','live')
-  await until('document.body.innerText.includes("工作实时摘要")')
+  await until('!liveBusy && $(".live")?.textContent.includes("最近 1 分钟") && document.body.innerText.includes("工作实时摘要")')
+  const minuteEnd=await js('data.period.end')
+  assert.equal(await js('data.period.end-data.period.start'),60000)
+  await click('periodHistory')
+  await until('view==="history" && currentPeriod().unit==="custom" && $(".filter-meta")')
+  assert.equal(await js('data.period.end'),minuteEnd)
+  assert.equal(await js('data.period.start'),minuteEnd-60000)
+  await click('nav','home')
+  await until('$(".hero") && $(".live")')
   const messages=[],queueLog=[],titles=[]
   let finishTitle,finishQueueReply
   const first='帮我整理这周的产品发布计划',second='有哪些风险需要提前处理？'
@@ -1529,7 +1537,10 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   await until('document.querySelector(".job-status.done")')
   await js('(()=>{const q=document.querySelector("#jobText");q.value="打开混元和豆包";q.dispatchEvent(new Event("input",{bubbles:true}))})()')
   await click('jobSubmit')
-  await until('document.querySelector(".desk-shortcuts button[data-val=hunyuan]")&&document.body.innerText.includes("模拟打开 doubao")')
+  await until('document.body.innerText.includes("模拟打开 hunyuan") && document.body.innerText.includes("模拟打开 doubao")')
+  // Two fixed shortcuts leave one frequent slot. Equal counts and timestamps sort by app ID.
+  await until('$(".desk-shortcuts button[data-val=doubao]")')
+  assert.deepEqual(await js('Array.from(document.querySelectorAll(".desk-shortcuts button"),b=>b.dataset.val)'),['programs','system','doubao'])
   await capture('top-apps')
   const sample=path.join(app.getPath('userData'),'test-input')
   fs.mkdirSync(sample)

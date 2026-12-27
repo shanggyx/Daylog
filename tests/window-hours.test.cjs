@@ -17,6 +17,22 @@ function vault(dir){
   require('../lib/vault.cjs').connect(file,key,'create').close()
   return {file,key}
 }
+test('实时概览与明细共享最近一分钟，跨分钟滚动且不改变小时统计',t=>{
+  const now=+new Date(2026,0,1,12,30,15)
+  const clock=t.mock.method(Date,'now',()=>now)
+  const s=new Store(':memory:')
+  t.after(()=>s.db.close())
+  s.put('git','Git',[-60001,-60000,-1,0].map(dt=>({key:String(dt),ts:now+dt,title:String(dt)})))
+  const live=s.windowQuery({unit:'live'})
+  assert.equal(live.report.count,2)
+  assert.equal(live.report.date,'2026-01-01 12:29:15 至 2026-01-01 12:30:15')
+  const titles=q=>s.windowQuery(q).rows.map(r=>r.title)
+  assert.deepEqual(titles({unit:'live',history:true}),['-1','-60000'])
+  clock.mock.mockImplementation(()=>now+1)
+  assert.deepEqual(titles({unit:'live'}),['0','-1'])
+  assert.deepEqual(titles({unit:'custom',custom:live.period.snapshot,history:true}),['-1','-60000'])
+  assert.equal(s.windowQuery({unit:'hour',date:'2026-01-01',hour:12}).total,4)
+})
 test('fixed hours cache only small pages, preserving filters, visibility and boundaries',t=>{
   let s
   t.after(()=>s?.db.close())

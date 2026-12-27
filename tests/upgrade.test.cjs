@@ -10,9 +10,11 @@ function tmp(){
 }
 const png=fs.readFileSync(path.resolve('ui/icon.png'))
 test('live span, rollover, leap year and every granularity',()=>{
-  const end=+new Date('2026-01-01T00:12:00')
+  const end=+new Date('2026-01-01T00:00:30')
   const r=range('','live',0,0,end)
-  assert.equal(r.start,end-3600000)
+  assert.equal(r.start,end-60000)
+  assert.equal(r.end,end)
+  assert.equal(r.label,'2025-12-31 23:59:30 至 2026-01-01 00:00:30')
   assert.equal(r.last,'2026-01-01')
   assert.equal(r.first,'2025-12-31')
   assert.equal(range('2025-12-31','hour',1,23).first,'2026-01-01')

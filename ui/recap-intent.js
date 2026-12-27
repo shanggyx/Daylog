@@ -87,8 +87,9 @@
   if(/这(?:个)?(?:星期|周|礼拜)|本(?:星期|周)|周报|this week|weekly/.test(s))return back(0,'week','本周')
   if(/这个?月|本月|月报|this month|monthly/.test(s))return back(0,'month','本月')
   if(/今年|本年|年报|this year/.test(s))return back(0,'year','今年')
+  if(/(?:最近|过去|近)\s*(?:一|1)\s*分钟|\b(?:last|past) (?:1 )?minute\b/.test(s))return period(1,'minute','最近 1 分钟')
   if(/最近|近期|这阵子|这几天|recent|lately/.test(s))return period(7,'day','最近 7 天')
-  if(/刚才|刚刚|last hour|past hour/.test(s))return back(0,'live','最近 1 小时')
+  if(/刚才|刚刚|last hour|past hour/.test(s))return period(1,'hour','最近 1 小时')
   return back(0,'day',/今天|今日|今天的|日报|today/.test(s)?'今天':'今天（可切换）')
  }
  function intent(raw,advice={}){

@@ -1,6 +1,6 @@
 # 拾光 Daylog
 
-Windows x64 本地个人工作台，版本 0.8.47。首次启动请先创建本机账户。记住密码后，正常关闭再打开可直接进入主界面。
+Windows x64 本地个人工作台，版本 0.8.48。首次启动请先创建本机账户。记住密码后，正常关闭再打开可直接进入主界面。
 
 [下载 Windows 版本](https://github.com/shanggyx/Daylog/releases/latest) · [历史版本](https://github.com/shanggyx/Daylog/releases)
 
@@ -31,9 +31,9 @@ Windows x64 本地个人工作台，版本 0.8.47。首次启动请先创建本�
 
 ## 安装与启动
 
-**首次安装或删除程序后重装**请从 [最新发布](https://github.com/shanggyx/Daylog/releases/latest) 下载 `Daylog-Setup-0.8.47-x64.exe`。它包含 Electron 运行环境、依赖和本版全部应用代码，无需安装旧版。免安装使用 `portable-x64.zip`，请完整解压。`Daylog-App` 仅供已有客户端更新，其内容是本版应用代码，复用本机匹配的运行环境，无须逐版打补丁。安装程序不包含个人数据，删除工作区后重装无法恢复已删除的数据。
+**首次安装或删除程序后重装**请从 [最新发布](https://github.com/shanggyx/Daylog/releases/latest) 下载 `Daylog-Setup-0.8.48-x64.exe`。它包含 Electron 运行环境、依赖和本版全部应用代码，无需安装旧版。免安装使用 `portable-x64.zip`，请完整解压。`Daylog-App` 仅供已有客户端更新，其内容是本版应用代码，复用本机匹配的运行环境，无须逐版打补丁。安装程序不包含个人数据，删除工作区后重装无法恢复已删除的数据。
 
-- 下载并双击 `Daylog-Setup-0.8.47-x64.exe`，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Daylog`。也可以另选新的或空的目录。安装位置与存储设置相互独立。
+- 下载并双击 `Daylog-Setup-0.8.48-x64.exe`，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Daylog`。也可以另选新的或空的目录。安装位置与存储设置相互独立。
 - 无需安装开发环境即可启动。首次使用可离线记笔记、浏览历史、使用本地工具。AI 对话需自行配置模型，未连接任何应用时不会读取个人历史。
 - 连接 Chrome 或 Edge 时请核对配置和路径，也可手动选择浏览器的 `History` 文件。VS Code 数据源已停用，旧副本保留在原加密库中，不再加载、同步或参与总结。
 - Git 与 T3 Code 是可选组件。自定义安装位置可在 Windows 用户环境变量中将 `DAYLOG_GIT_EXE` 设为 git.exe 绝对路径，将 `DAYLOG_T3_DIR` 设为 T3 Code 的安装目录，完全退出拾光再重开。
@@ -209,7 +209,7 @@ Windows x64 本地个人工作台，版本 0.8.47。首次启动请先创建本�
 - 在「历史记录 → 整体概览 → 模型设置」选择离线规则、本地模型或云端 API。默认使用离线规则。启用模型后，点击「生成总结」即可按选定时段生成，也可停止生成；复制和导出将包含生成的文字。生成结果仅在当前会话缓存。来源、记录或配置变化时，旧结果失效。
 - 本地模型需先在本机启动 [Ollama](https://docs.ollama.com/api/openai-compatibility) 或 LM Studio 的 OpenAI 兼容服务，选择本机已下载的小模型。「读取模型」读取 `/v1/models` 列表，默认地址为 `http://127.0.0.1:11434/v1`。仅连接回环地址，本地服务是否会转发请求取决于其配置。
 - 云端使用兼容 [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/) 的 HTTPS 基础地址、模型 ID 和 API Key。可填完整的 `/chat/completions` 地址。密钥经 Electron safeStorage 加密，修改目标地址时须重新填写。「测试连接」仅发送固定问候。生成会发送统计、按时间和来源抽样的活动标题与随手记文字节选，请先检查隐私和费用。
-- 实时模式显示最近 60 分钟，在页面可见时约每分钟同步和刷新。打开弹窗、忙于生成或输入搜索时会暂停。点击「开始自动总结」才会调用模型，记录变化时自动更新，每次开启至多请求 10 次。离开该视图后自动停止。其他周期按本地日历查看历史，不在后台定时调用模型。
+- 实时模式显示最近 1 分钟，查看本期记录时保留同一时段，在页面可见时约每分钟同步和刷新。打开弹窗、忙于生成或输入搜索时会暂停。点击「开始自动总结」才会调用模型，记录变化时自动更新，每次开启至多请求 10 次。离开该视图后自动停止。其他周期按本地日历查看历史，不在后台定时调用模型。
 
 ## 数据范围
 

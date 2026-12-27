@@ -183,7 +183,7 @@ function readDuration(){
 function periodPicker(){
   const {date,unit,hour,custom}=currentPeriod()
   const units='<div class="seg units">'+Object.keys(periods).map(k=>btn('unit',periods[k],unit===k?'sel':'',k)).join('')+'</div>'
-  if(unit==='live')return units+'<span class="live sub">最近 60 分钟 · 每分钟同步</span>'
+  if(unit==='live')return units+'<span class="live sub">最近 1 分钟 · 每分钟同步</span>'
   if(unit==='custom')return units+btn('unit',custom.amount+' '+durationUnits[custom.scale]+icon('chevron-down'),'outline','custom')+
     '<span class="sub">'+esc(data.period.label)+'</span>'+btn('periodNow',icon('refresh-cw')+'更新至现在','link')
   const hours=unit==='hour'?'<select id="hour" aria-label="小时">'+Array.from({length:24},(_,i)=>'<option value="'+i+'" '+(i===hour?'selected':'')+'>'+pad(i)+':00</option>').join('')+'</select>':''

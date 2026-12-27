@@ -63,3 +63,15 @@ test('错过当天时间后补显示，当天处理一次，不能误清其他�
  assert.throws(()=>change(null,{action:'save',title:'测试',time:'24:00'}))
  assert.equal(change(saved,{action:'disable'}),null)
 })
+
+test('手动回顾的最近一小时与实时一分钟彼此独立',()=>{
+ const {intent}=require('../lib/assistant.cjs')
+ for(const phrase of ['最近一小时','最近 1 小时','最近 1 分钟']){
+  const expected=phrase.includes('小时')?3600000:60000
+  for(const p of [parse(phrase,sunday),intent(phrase,'history')]){
+   const r=range(p.date,p.unit,0,0,sunday,p.custom)
+   assert.equal(r.end-r.start,expected,phrase)
+  }
+ }
+ assert.equal(parse('last hour',sunday).custom.scale,'hour')
+})
