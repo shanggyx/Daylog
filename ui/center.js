@@ -63,9 +63,9 @@ function localGuide(){
   return TaskRouting.plan(jobDraft,!!intentKey())
 }
 function localGuidePanel(guide){
-  if(['recap','shelf'].includes(guide.route)){
-    const recap=guide.route==='recap',label=recap?'工作回顾':guide.organize.title
-    return routeTabs()+'<div class="desk-info">'+icon(recap?'calendar-days':'folder-open')+'<div><b>'+esc(label)+'</b><span>仅本机</span><p>'+esc(guide.message)+'</p></div></div>'+
+  if(['recap','shelf','reminder'].includes(guide.route)){
+    const recap=guide.route==='recap',reminder=guide.route==='reminder',label=reminder?'设置提醒':recap?'工作回顾':guide.organize.title
+    return routeTabs()+'<div class="desk-info">'+icon(reminder?'bell':recap?'calendar-days':'folder-open')+'<div><b>'+esc(label)+'</b><span>仅本机</span><p>'+esc(guide.message)+'</p></div></div>'+
       '<div class="flex submit-line">'+btn('voice',icon('mic')+'语音输入','outline','task')+grow+btn('jobSubmit',esc(label),'primary')+'</div>'
   }
   const libraryRoute=guide.route==='library',question=guide.route==='api'
@@ -130,7 +130,7 @@ function routeOptions(){
 }
 function composerOptions(){
   const guide=localGuide()
-  if(guide&&['api','library','clarify','shelf','recap'].includes(guide.route))return localGuidePanel(guide)
+  if(guide&&['api','library','clarify','shelf','recap','reminder'].includes(guide.route))return localGuidePanel(guide)
   if(needsModel())return identifyPanel()
   if(localMode())return localOptions()
   const actual=jobRoute

@@ -121,7 +121,7 @@ function reports(){
       <p class="sub section">按本地自然日统计，周一为每周第一天。每个来源展示最近 ${r.titlesPerSource} 个不同标题。</p>`
 }
 function toolkit(){
-  const all=[['localShelf','整理文件','folder-open','按类型、月份或格式分组，支持撤销与可恢复移除'],['localRecap','工作回顾','calendar-days','选取时间和记录，生成本机摘要'],['transfer','移动文件夹','folder-input','指定位置，由 Windows 完成移动'],['startup','开机自启','power','选择登录时启动的应用'],...state.tools]
+  const all=[['localShelf','整理文件','folder-open','按类型、月份或格式分组，支持撤销与可恢复移除'],['localRecap','工作回顾','calendar-days','选取时间和记录，生成本机摘要'],['dailyReminder','每日提醒','bell','按本机时间提醒，不调用模型'],['transfer','移动文件夹','folder-input','指定位置，由 Windows 完成移动'],['startup','开机自启','power','选择登录时启动的应用'],...state.tools]
   return toolManager()+'<div class="toolgrid">'+all.map(([id,t,i,d],n)=>btn('tool',badge('',i,['#ed682e','#528ae1','#349780','#9462d3'][n%4])+`<div class="grow"><h3>${esc(t)}</h3><div class="sub">${d}</div></div>`,'card',id)).join('')+'</div>'
 }
 const past=[],future=[]
@@ -152,6 +152,8 @@ function applyPosition(entry){
   navButtons()
 }
 async function navigate(direction){
+  const disk=document.querySelector('#diskAnalysis[open]')
+  if(disk){if(direction==='back')disk.close();return}
   if(!sessionInfo||sessionInfo.locked||switching||restoring||moving)return
   if(modal.open){if(!saving&&direction==='back')modal.close();return}
   const [from,to]=direction==='back'?[past,future]:[future,past]
@@ -171,6 +173,7 @@ async function render(focus=false,scroll,keepComposer=false){
   if(n!==seq)return
   if(state&&st.demo!==state.demo)resetRoutes()
   state=st
+  DailyReminder.bind()
   applyTheme(st.theme)
   applyPanels(st.panelWidths)
   if(view==='plugins'){
@@ -224,6 +227,7 @@ function startupDialog(items){
 }
 async function act(a,v){
   if(a==='library')return library.open()
+  if(a==='dailyReminder')return DailyReminder.open()
   if(a==='localRecap')return localReview.open({},view==='chat'?'chat':'')
   if(a==='localShelf'||a==='localRemove')return FileShelf.open({mode:a==='localRemove'?'trash':'type'})
   if(a.startsWith('extra')){
@@ -442,7 +446,7 @@ async function act(a,v){
     case 'loadToolFile':return loadToolFile()
     case 'saveToolResult':return saveToolResult()
     case 'tool':{
-      if(v==='localShelf'||v==='localRecap')return act(v)
+      if(v==='localShelf'||v==='localRecap'||v==='dailyReminder')return act(v)
       const p=state.plugins.find(p=>p.id===v)
       if(p&&!state.sources[v]?.enabled)return notify('请先在工具箱启用该工具')
       if(p?.adapter==='workflow')return workflowRunDialog(p)

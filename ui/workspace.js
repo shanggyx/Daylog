@@ -53,6 +53,7 @@ function settingsView(){
     const {root,used,quotas,limits}=workspace
     return head+`<section class="card settings-card">${cardTitle('数据目录')}
     <div class="folder-path">${icon('folder-open')}<span>${esc(root)}</span></div>
+    ${item('磁盘空间','扫描文件夹或打开 WinDirStat 快照，逐层查看空间分布。','<button type="button" class="outline" data-disk-open>磁盘分析</button>')}
     ${item('更换存储路径',sessionInfo.owner?'将所有账户的数据库与附件复制到新位置，校验后切换。旧目录保留为备份。':'仅主账户可更改全局存储路径。',sessionInfo.owner?btn('moveData','选择目录','outline'):'')}
     </section><section class="card settings-card">${cardTitle('附件用量','<span class="sub">全部账户共享</span>')}
     ${['files','videos'].map((group,i)=>`<div class="usage"><div class="flex">${icon(i?'film':'files')}<b>${i?'视频':'文件与图片'}</b>${grow}<span>${sizeText(used[group])} / ${sizeText(quotas[group])}</span></div>
@@ -62,6 +63,9 @@ function settingsView(){
   return head+`<section class="card settings-card">${cardTitle('外观')}
     <div class="themes">${[['light','浅色','sun'],['dark','深色','moon'],['system','跟随系统','monitor']].map(([id,t,i])=>btn('theme',`<span class="mock ${id}"><i></i><b></b><em></em></span><span class="flex">${icon(i)}${t}${grow}${theme.mode===id?icon('check-circle-2'):''}</span>`,'theme '+(theme.mode===id?'picked':''),id)).join('')}</div>
     ${item('主题色','应用于按钮、导航与选中项。','<div class="flex swatches">'+Object.entries(accents).map(([id,[name,c]])=>`<button title="${name}色" aria-label="${name}色" data-do="accent" data-val="${id}" style="background:${c}" class="${theme.accent===id?'picked':''}">${theme.accent===id?icon('check'):''}</button>`).join('')+'</div>')}
+    ${item('自动检查更新','启动后及每 6 小时检查一次，离线时顺延至恢复联网。安装前需确认。',`<button role="switch" aria-checked="${autoUpdates}" aria-label="自动检查更新" data-do="toggleUpdates" class="alert-switch"><span></span></button>`)}
+    <p class="sub" id="updateStatus">${esc(updateStatus)}</p>
+    ${item('每日提醒',state.dailyReminder?'每天 '+esc(state.dailyReminder.time)+' 在拾光内提醒。':'设置每天的提醒时间和内容，默认关闭。',btn('dailyReminder',icon('bell')+(state.dailyReminder?'编辑提醒':'设置提醒'),'outline'))}
     ${item('Windows 回复通知','离开对话后提醒你查看新回复或到期消息。弹窗不显示消息正文。',`<button role="switch" aria-checked="${state.desktopAlerts}" aria-label="Windows 回复通知" data-do="toggleAlerts" class="alert-switch"><span></span></button>`)}
     </section><section class="card settings-card">${cardTitle('语言模型','<div class="flex">'+btn('modelSettings',icon('settings-2')+'模型设置','outline')+btn('addApi',icon('plus')+'添加 API 模型','primary')+'</div>')}
     <div class="model-focus flex">${badge('','cpu','#4574ac')}<div><small>当前使用 · ${engineNames[engine.mode]}</small><h3>${esc(engine.model||'本机规则')}</h3><p class="sub">${engine.mode==='rules'?'仅在本机整理历史摘要，AI 对话需选择模型':'用于 AI 对话与历史总结'}</p></div></div>
@@ -238,11 +242,43 @@ document.addEventListener('input',e=>{
     if(mdOpen)previewTimer=setTimeout(updateEditor,110)
   }
 })
-let availableUpdate,updateStatus=""
+let availableUpdate,updateStatus='尚未检查',canCheck=false,autoUpdates=true
+try{autoUpdates=localStorage.getItem('daylog.autoUpdates')!=='false'}catch{}
+function setUpdateStatus(text){
+  updateStatus=text
+  if($('#updateStatus'))$('#updateStatus').textContent=text
+}
+const updateSchedule=createUpdateSchedule({
+  enabled:()=>canCheck&&autoUpdates,
+  ready:()=>!saving&&!moving,
+  waiting:auto=>{
+    setUpdateStatus(auto?'当前离线，联网后自动检查':'当前离线，请联网后重试')
+  },
+  async check(manual){
+    setUpdateStatus('正在检查 GitHub 更新…')
+    try{
+      const release=await call(manual?'checkUpdate':'autoCheckUpdate')
+      if(manual){
+        if(modal.open&&modal.querySelector('[data-do=checkUpdate]'))modal.close()
+        if(!modal.open)showUpdate(release)
+      }
+      return true
+    }catch(e){
+      setUpdateStatus(autoUpdates?'检查失败，稍后自动重试':'检查失败，请稍后重试')
+      if(manual)notify(e.message)
+      return false
+    }
+  }
+})
 window.daylog.onUpdate(status=>{
+  if(status.wake){DailyReminder.refresh();return updateSchedule.wake()}
+  if(status.installed){
+    canCheck=true
+    updateSchedule.start(3500)
+  }
   if('offer' in status&&$('#upgrade')){
     availableUpdate=status.offer
-    updateStatus=status.checkFailed?'GitHub 检查失败，稍后自动重试':status.checkedAt?'上次检查 GitHub · '+new Date(status.checkedAt).toLocaleString():'正在检查 GitHub 更新…'
+    updateStatus=status.checkFailed?'未获取到 GitHub 最新版本':status.checkedAt?'上次检查 GitHub · '+new Date(status.checkedAt).toLocaleString():autoUpdates?'尚未检查':'已关闭自动检查'
     if($('#updateStatus'))$('#updateStatus').textContent=updateStatus
     $('#upgrade').innerHTML=availableUpdate?btn('showUpdate',icon('download')+'新版 v'+esc(availableUpdate.version)):''
     draw()
@@ -267,11 +303,17 @@ async function workspaceAction(a,v){
     case 'removeFingerprint':sessionInfo=await call(a);break
     case 'cancelUpdate':return call('cancelUpdate')
     case 'showUpdate':return showUpdate(availableUpdate)
-    case 'checkUpdate':{
-      const release=await call('checkUpdate')
-      if(modal.open&&modal.querySelector('[data-do=checkUpdate]'))modal.close()
-      if(!modal.open)showUpdate(release)
+    case 'toggleUpdates':{
+      localStorage.setItem('daylog.autoUpdates',String(!autoUpdates))
+      autoUpdates=!autoUpdates
+      $('[data-do=toggleUpdates]').setAttribute('aria-checked',String(autoUpdates))
+      setUpdateStatus(autoUpdates?'尚未检查':'已关闭自动检查，可随时手动检查')
+      updateSchedule.start()
       return
+    }
+    case 'checkUpdate':{
+      if(!navigator.onLine)notify(autoUpdates?'当前离线，联网后自动检查':'当前离线，请联网后重试')
+      return updateSchedule.manual()
     }
     case 'installUpdate':{
       if(queueBusy())return notify('请先等待队列保存完成或处理保存失败的消息')

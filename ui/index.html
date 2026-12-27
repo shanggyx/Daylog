@@ -25,6 +25,7 @@
 <script src="outbox.js" defer></script>
 <script src="queue.js" defer></script>
 <script src="alerts.js" defer></script>
+<script src="update-schedule.js" defer></script>
 <script src="workspace.js" defer></script>
 <link rel="stylesheet" href="pages.css">
 <script src="security.js" defer></script>
@@ -42,6 +43,7 @@
 <script src="shelf-intent.js" defer></script>
 <script src="file-shelf.js" defer></script>
 <link rel="stylesheet" href="recap.css">
+<script src="daily-reminder.js" defer></script>
 <script src="recap-intent.js" defer></script>
 <script src="route-task.js" defer></script>
 <script src="recap.js" defer></script>
@@ -62,6 +64,8 @@
 <link rel="stylesheet" href="gallery.css">
 <script src="gallery.js" defer></script>
 <script src="assist.js" defer></script>
+<link rel="stylesheet" href="disk-analysis.css">
+<script src="disk-analysis.js" defer></script>
 </head>
 <body class="starting">
 <aside id="nav"></aside>
@@ -74,6 +78,7 @@
 </div>
 <button class="search" data-do="search"><i data-lucide="search"></i>搜索所有记录<kbd>Ctrl + K</kbd></button>
 <div class="grow"></div><div id="mode"></div>
+<button type="button" id="dailyBadge" hidden data-do="dailyReminder" aria-label="每日提醒"><i data-lucide="bell"></i></button>
 <div id="upgrade" aria-live="polite"></div><div id="account"></div>
 <div class="win" role="group" aria-label="窗口控制">
 <button title="最小化" aria-label="最小化" data-do="min"><i data-lucide="minus"></i></button>

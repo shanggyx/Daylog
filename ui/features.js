@@ -54,7 +54,7 @@ function paintLocalAction(){
   button.classList.toggle('local-launch',!!local)
   button.classList.toggle('library-launch',lookup)
   button.dataset.do=local||engine.mode!=='rules'?'sendChat':'modelSettings'
-  button.innerHTML=guide?icon(kind==='shelf'?'folder-open':'calendar-days')+(kind==='shelf'?'整理文件':'回顾工作'):lookup?icon('book-open')+'查资料':local?icon('folder-open')+'本机处理':engine.mode==='rules'?'配置模型':sendLabel()
+  button.innerHTML=guide?icon(kind==='reminder'?'bell':kind==='shelf'?'folder-open':'calendar-days')+(kind==='reminder'?'设置提醒':kind==='shelf'?'整理文件':'回顾工作'):lookup?icon('book-open')+'查资料':local?icon('folder-open')+'本机处理':engine.mode==='rules'?'配置模型':sendLabel()
   button.title=guide?guide.message:lookup?'只在本机查找，不调用模型':local?'不调用模型，转至任务中心查找或打开文档':''
   draw()
 }

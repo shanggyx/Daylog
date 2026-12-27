@@ -213,7 +213,7 @@ async function sendChat(revision,when=0){
   const command=!revision&&!when&&/^\/(goal|docker)(?:\s+([\s\S]*))?$/.exec($('#chatInput').value.trim())
   if(command)return extraAction({goal:'extraGoal',docker:'extraDocker'}[command[1]],command[2]||'')
   const local=!revision&&localReview.chatPlan()
-  if(local)return when?notify('本机回顾和文件操作无法排队发送。'):localReview.execute(local,'chat')
+  if(local)return when?notify('每日提醒、工作回顾和文件操作无法排队发送。'):localReview.execute(local,'chat')
   if(!revision&&libraryIntent($('#chatInput').value)?.tooLong)return notify('资料问题最多 512 字，请缩短后查找')
   if(!revision&&library.shouldAsk())return when?notify('资料问答仅在本机即时查找，无法定时发送'):library.open(true)
   if(!revision&&!when&&chatDocument())return centerAction('jobFromChat')

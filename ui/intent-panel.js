@@ -59,7 +59,7 @@ function intentControls(){
   if(jobDraft.trim()&&currentIntent())status='已匹配本机规则，本次不调用模型。'
   if(needsModel())status=profile.mode==='cloud'?'提交后将原文发给所选云端模型，文字任务也由它执行。':'提交后由本机模型分流，文字任务也由它执行。'
   const guide=localGuide()
-  if(guide&&['library','api','clarify','t3','shelf','recap'].includes(guide.route))status=(guide.source==='svm'?'本机 SVM':guide.source==='unsure'?'不确定':'本机规则')+' · '+({shelf:'文件预览，待选择',recap:'本机回顾，不上传',library:'资料查找，不上传',api:'文字任务，待选模型',clarify:'需要说明目标',t3:'工程任务，待确认'}[guide.route])
+  if(guide&&['library','api','clarify','t3','shelf','recap','reminder'].includes(guide.route))status=(guide.source==='svm'?'本机 SVM':guide.source==='unsure'?'不确定':'本机规则')+' · '+({reminder:'每日提醒，待确认',shelf:'文件预览，待选择',recap:'本机回顾，不上传',library:'资料查找，不上传',api:'文字任务，待选模型',clarify:'需要说明目标',t3:'工程任务，待确认'}[guide.route])
   if(identifying)status='正在识别意图，明确的低风险任务将自动委派…'
   return '<div class="intent-line flex">'+icon('split')+'<div class="grow"><b>自动分流</b><span role="status">'+esc(status)+'</span></div>'+selector+'</div>'
 }
@@ -105,7 +105,7 @@ async function sendTask(action){
   }
   if(!!approval!==approvalAction)return
   const guide=!approval&&localGuide()
-  if(guide&&['recap','shelf'].includes(guide.route))return localReview.execute(guide,'center')
+  if(guide&&['recap','shelf','reminder'].includes(guide.route))return localReview.execute(guide,'center')
   if(guide?.route==='library')return library.open(true,true)
   if(guide?.route==='api')return centerAction('jobRoute','api')
   if(guide?.route==='clarify'){

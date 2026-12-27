@@ -78,7 +78,8 @@ function desktopIntent(input,explicit=false){
   // Quoted names, plain paths and explicit desktop mode keep literal file names.
   if(!explicit&&(match||direct)){
     if(match&&/^(启动|开启|切到|进入|跳转到|调出|launch)$/i.test(match[1])&&!/目录|文件夹/.test(body))return null
-    const instruction=body.replace(/"[^"]*"|“[^”]*”|「[^」]*」|《[^》]*》/g,' TARGET ')
+    const instruction=body.replace(/"[^"]*"|“[^”]*”|「[^」]*」|《[^》]*》|(?<!\w)'[^']*'|‘[^’]*’|\x60[^\x60]*\x60/g,' TARGET ')
+    if(/(?:\b(?:and|then)\b|[,;，；])\s*(?:then\s+)?(?:please\s+)?(?:delete|remove|rename|send|upload|copy|move|summari[sz]e|compare|translate|read|share|write|overwrite|print)\b|(?:并且?|然后|之后|顺便|再|接着|[，,；;。])\s*(?:帮我)?(?:改名|重命名|移动|转发|发送|清空|覆盖)/i.test(instruction))return {kind:'clarify'}
     const literal=/^(?:文件夹|文件|文档|目录)(?:\s+|[：:]\s*)[^，,；;。\s]+$|^[^\s，,；;。]+\.[\w-]{1,12}$|^[^，,；;。\s]+(?:文件夹|文件|目录)$/.test(instruction)
     const followUp=/(?:并(?:且)?|然后|之后|顺便|再|接着|同时|帮我|替我|[，,；;。]|(?<!文件夹|文件|文档|目录)\s)\s*(?:请|帮我|给我|尝试|自动|继续|检查一下)?\s*(?:运行|修改|修复|修正|改成|更改|更新|分析|重构|编译|检查|排查|测试|执行|启动|调试|提交|部署|解决|优化|实现|新增|添加|删除|写入|安装|解释|总结|重写|生成|翻译|验证|review|fix|debug|edit|run|build|refactor|change|update|analy[sz]e)/i
     const problem=/(?:代码|文件|文档|目录|项目|仓库|[\w.-]+\.\w+|TARGET)\s*(?:中|内|里)(?:的|面|出现|存在|所有|\s)|(?:超时|报错|崩溃|故障|异常|漏洞|内存泄漏|性能瓶颈|失败原因|调用链|错误原因|死锁|堆栈|\b(?:bug|error|timeout|issue)s?\b)(?![.\w]|文件夹|文件|目录)/i
@@ -104,15 +105,25 @@ function desktopIntent(input,explicit=false){
   for(let i=0;i<body.length;i++){
     const c=body[i]
     if(end){if(c===end)end='';else token+=c;continue}
-    if('"“「《'.includes(c)){end=({'"':'"','“':'”','「':'」','《':'》'})[c];continue}
-    // Split a standalone conjunction only after a complete file token and outside quotes.
-    if((c==='a'||c==='A')&&/\s/.test(body[i-1])&&/^and\s/i.test(body.slice(i))&&/\.[\w-]{1,12}$/.test(token.trim())){
-      if(!/^[^,，；;\n]*\.[\w-]{1,12}(?:$|\s|["”」》])/i.test(body.slice(i+3)))return {kind:'clarify'}
-      finish();i+=2;continue
+    const close=({'"':'"','“':'”','「':'」','《':'》','‘':'’',"'":"'",'\x60':'\x60'})[c]
+    if(close&&(c!=="'"||!token.trim())){end=close;continue}
+    // Split only after a complete target, and keep "Brand and Sales.pdf" literal.
+    const english=(c==='a'||c==='A')&&/\s/.test(body[i-1])&&/^and\s/i.test(body.slice(i))
+    if(english&&/\.[\w-]{1,12}$/.test(token.trim())){
+      const rhs=body.slice(i+3).trimStart()
+      const repeat=/^open\s+/i.exec(rhs)
+      const next=repeat?rhs.slice(repeat[0].length):rhs
+      if(!/^(?:[^,，；;\n]*|["“「《'‘\x60][^"”」》'’\x60\n]*)\.[\w-]{1,12}(?:$|[\s,，、;；"”」》'’\x60])/i.test(next))return {kind:'clarify'}
+      finish();i=body.length-next.length-1;continue
     }
-    if(/[、，；;\r\n]/.test(c)||c===','&&!direct||c==='和'&&(/\.[\w]+$/.test(token.trim())||/["”」》]/.test(body[i-1])||/^\s*[a-z]:\\/i.test(body.slice(i+1))))finish()
+    const joiner=c==='和'||c==='与'?1:body.startsWith('以及',i)?2:0
+    if(joiner&&(/\.[\w-]+$/.test(token.trim())||/["”」》'’\x60]/.test(body[i-1])||/^\s*[a-z]:\\/i.test(body.slice(i+joiner)))){
+      finish();i+=joiner-1;continue
+    }
+    if(/[、，；;\r\n]/.test(c)||c===','&&!direct)finish()
     else token+=c
   }
+  if(end)return {kind:'clarify'}
   finish()
   const names=[...new Set(parts)]
   if(!names.length)return {kind:'pick',folder:kind==='folder'}

@@ -7,7 +7,7 @@ const localReview=(()=>{
   const text=$('#chatInput')?.value
   if(!text||text.includes('【工作回顾'))return null
   const g=TaskRouting.plan(text)
-  return ['shelf','recap'].includes(g.route)?g:null
+  return ['shelf','recap','reminder'].includes(g.route)?g:null
  }
  function open(guide={},target=''){
   if(modal.open)return
@@ -58,6 +58,11 @@ const localReview=(()=>{
    if(!n||!request){
     request=day.value?{unit:'day',date:day.value}:
      period.value===chosen.label?chosen:RecapIntent.parse(period.value)
+   }
+   if(request.error){
+    invalidate();info.textContent=request.error
+    day.focus()
+    return
    }
    if(!n&&page===0)selected.clear()
    loading=true;update()
@@ -111,7 +116,7 @@ const localReview=(()=>{
    if(!field||!field.isConnected||field.disabled||field.value!==original||view!==target||
     (target==='chat'&&(thread!==threadId||composerBusy()||attached().length))||
     (target==='center'&&(approval||submitting||identifying)))return notify('输入已改变，请重新打开回顾。')
-   const text=value+'\n\n'
+   const text=(original?.trim()?original.replace(/\s+$/,'')+'\n\n':'')+value+'\n\n'
    if(text.length>field.maxLength&&field.maxLength>0)return notify('内容过长，请减少选取的记录。')
    if(target==='chat')changeChatText(field,()=>{field.value=text})
    else{field.value=text;field.dispatchEvent(new Event('input',{bubbles:true}))}
@@ -123,6 +128,7 @@ const localReview=(()=>{
   loadPage()
  }
  function execute(g,target){
+  if(g.route==='reminder')return DailyReminder.open(g.proposed)
   if(g.route==='shelf')return FileShelf.open(g.organize)
   if(g.route==='recap')return open(g,target)
  }

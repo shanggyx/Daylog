@@ -14,13 +14,14 @@ function libraryIntent(value){
   const ext='(?:txt|md|markdown|csv|tsv|json|jsonl|ini|log|yaml|yml|rst)'
   const match=new RegExp('["“「《\x60]([^"”」》\x60\\\\/]+?\\.'+ext+')["”」》\x60]|([a-z0-9_.-][a-z0-9_.-]*\\.'+ext+')(?![a-z0-9_])|([\\u4e00-\\u9fff\\w-]+\\.'+ext+')(?![a-z0-9_])','i').exec(text)
   const toolkit=/(?:^|[^a-z0-9_-])(toolkit)(?![a-z0-9_.-])/i.exec(text)
-  const topic=/^(?:请|帮我|查一下|查找|搜索|找找|搜一下|查查|在|从)*(?:本机|本地|我的)?(?:资料|文档|文件)(?:库)?(?:里|中|里面)(?:的|找|搜|查|有|关于)/
+  const topic=/^(?:请|帮我|查一下|查找|搜索|找找|搜一下|查查|在|从)*(?:本机|本地|我的)?(?:资料|文档|文件)(?:库)?(?:里面|里|中)(?=的|找|搜|查|有|关于|检索)/
   const local=topic.test(text)
   if(!explicit&&!match&&!toolkit&&!local)return
   const name=(match?.[1]||match?.[2]||match?.[3]?.replace(/^(?:请问|请|帮我|看看|找找|查询|查找|搜索|查一下|告诉我|读取|在|从|问问)+/,'')||toolkit?.[1]||'').trim()
   const direct=match?.index===0&&/^(?:$|\s|里|中)/.test(text.slice(match[0].length))
   if(!explicit&&!local&&!direct&&text!==name&&!/问|查|找|搜|摘|内容|介绍|总结|讲|说|里面|里有|里.*[？?]|在哪|位置|列出|看看|怎么|如何|什么|哪些|写了|显示|查看|读一下|关于|[？?]/.test(text)&&!/^(?:toolkit|[^\s]+\.[a-z0-9]+)\s/i.test(text))return
-  const query=text.replace(match?.[0]||toolkit?.[1]||'',' ')
+  const terms=local?text.replace(topic,'').replace(/^(?:有没有|有无|有|查找|查询|搜索|检索|搜一下|查一下|找一下|找找|查查|找|搜|查|的)?(?:关于)?/,''):text
+  const query=terms.replace(match?.[0]||toolkit?.[1]||'',' ')
     .replace(/^(?:请问|请|帮我|从|在|看一下|看看|告诉我|给我|读取|查一下|查找|查询|搜索|搜一下|找找|我的|桌面上?的?|本机|本地|资料库?里|文件里|文档里|[「」《》“”\s,，：:])+/,'')
     .replace(/^(?:这个文件|文件|文档)?(?:里面|中的|里边|里|中|的|关于|搜索|查找|查询|找找|找一下|搜一下|查一下|[，,：:\s])*/,'').trim()
   return {name,query:/^(?:有什[么麽]|有什么内容|有什么东西|写了什么|内容|在哪[里儿]?|位置|有哪些内容|大致内容|都有什么|说了什么|讲了什么)?[?？。!！]*$/.test(query)?'':query,explicit}

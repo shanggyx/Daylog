@@ -33,6 +33,9 @@ let win,auto,worker,accounts,num=0,transferring=false
 const alerts=require('./lib/alerts.cjs').chatAlerts(require('electron'),()=>win,
   generation=>!!accounts?.user&&!accounts.expired()&&!accounts.changing&&accounts.generation===generation,smoke)
 const updater=require('./lib/update.cjs')
+const {localRuntime,checkWorkspace}=require('./lib/runtime-paths.cjs')
+const fullInstall=require('./lib/launch-installer.cjs')
+let runtimePaths
 const installed=app.isPackaged&&fs.existsSync(path.join(path.dirname(process.execPath),'Daylog.ico'))
 const branding=require('./lib/branding.cjs')
 const appId=branding.launchId(installed,smoke,app.isPackaged)
@@ -48,6 +51,7 @@ function summaryOfUpdate(){
   return {version,bytes,patchBytes,source:setup?'本机目录':'GitHub Releases'}
 }
 function fetchUpdate(url,options){
+  if(!require('electron').net.isOnline())throw Error('当前离线，请联网后重试')
   return session.fromPartition('daylog-updates').fetch(url,options)
 }
 async function checkUpdates(){
@@ -73,6 +77,7 @@ async function checkUpdates(){
 }
 async function manualCheck(){
   if(!installed)throw Error('请使用 Windows 安装版检查更新')
+  if(!smoke&&!require('electron').net.isOnline())throw Error('当前离线，请联网后重试')
   try{return await checkUpdates()}
   catch{
     let local
@@ -131,7 +136,8 @@ const localLibrary=require('./lib/library.cjs').library({
   }
 })
 const textSession=new (require('./lib/assist-session.cjs').TextSession)()
-function detach(){textSession.stop();localLibrary.clear();models.stopTitles();originals.clear();alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
+const diskAnalysis=require('./lib/disk-analysis.cjs').createDiskAnalysis({dialog,window:()=>win})
+function detach(){diskAnalysis.stop();textSession.stop();localLibrary.clear();models.stopTitles();originals.clear();alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
 app.on('before-quit',()=>{require('./lib/workbench.cjs').stopPython();detach()})
 let viewer
 let toolSession
@@ -163,7 +169,7 @@ async function checkExpiry(){
 const models=new ModelService(request,safeStorage,delta=>win.webContents.send('daylog-delta',delta),confirm)
 let windowReady=false,activateOnLoad=process.argv.includes('--daylog-after-update')||process.env.DAYLOG_RESTART==='1'
 // Older update helpers pass installer paths on to the first restarted process.
-for(const key of ['DAYLOG_SETUP','DAYLOG_HASH','DAYLOG_TEMP','DAYLOG_EXE','DAYLOG_RESTART','DAYLOG_RESTART_V2'])delete process.env[key]
+for(const key of ['DAYLOG_SETUP','DAYLOG_HASH','DAYLOG_TEMP','DAYLOG_EXE','DAYLOG_RESTART','DAYLOG_RESTART_V2','DAYLOG_LOG_DIR'])delete process.env[key]
 function activateWindow(){
   if(!windowReady||!win||win.isDestroyed()){
     activateOnLoad=true
@@ -175,7 +181,9 @@ function activateWindow(){
 }
 app.on('second-instance',activateWindow)
 const pending=new Map()
-function request(action,arg){
+const chatDrafts=require('./lib/draft-buffer.cjs').chatRequestQueue(postRequest,()=>accounts.generation)
+function request(action,arg){return chatDrafts.request(action,arg)}
+function postRequest(action,arg){
   if(!worker){
     worker=new Worker(path.join(__dirname,'lib/worker.cjs'),{workerData:{blocked:smoke?[]:[accounts.root,app.getPath('userData')],file:accounts.file(),key:accounts.master,signedIn:!!accounts.user}})
     worker.on('message',({n,error,data})=>{
@@ -458,6 +466,7 @@ async function handle(action,arg,generation) {
     case 'runFileTool':return runUserFlow(arg,generation,true)
     case 'moveFolder':return moveFolder(arg)
     case 'threshold':return request(action,arg)
+    case 'diskAnalysis':return diskAnalysis.handle(arg,generation,accounts.user?.id==='owner')
     case 'storage':{
       const current=await request('usage')
       return {root:accounts.root,...current,warnings:warning(current,current.alpha)}
@@ -502,11 +511,11 @@ async function handle(action,arg,generation) {
           if(ready?.version!==release.version||ready.sha256!==release.sha256)throw Error('版本已变化，请重新检查')
         }else{
           updateAbort=new AbortController()
-          ready=await updater.download(fetchUpdate,release,app.getPath('temp'),percent=>sendUpdate({percent}),updateAbort.signal)
+          ready=await updater.download(fetchUpdate,release,checkWorkspace(runtimePaths.temp,release.bytes),percent=>sendUpdate({percent}),updateAbort.signal)
           if(updateAbort.signal.aborted)throw Error('下载已取消')
           updateAbort=null
         }
-        if(!staged)await updater.launch(ready,app,true,prepareLogin)
+        if(!staged)await fullInstall.launch(ready,app,runtimePaths,prepareLogin)
         relaunching=true
         app.quit()
       }catch(e){
@@ -620,7 +629,7 @@ async function handle(action,arg,generation) {
       return
     case 'discardEmpty':case 'chatStart':case 'queueList':case 'queuePut':case 'queueDrop':case 'fileChunk':
     case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
-    case 'panelWidths':case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
+    case 'dailyReminder':case 'panelWidths':case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
     case 'rulesPreview':case 'rulesSave':return request(action,arg)
     case 'decideCopy':return copyApprovals.answer(arg,generation)
     case 'chatSend':return models.run(action,{...arg,
@@ -743,6 +752,10 @@ app.whenReady().then(async()=>{
   const home=app.getPath('userData')
   launchStep='核对原有数据目录'
   const root=smoke?rootFor(home):await initialize(home)
+  if(!smoke){
+    launchStep='检查应用临时目录和日志目录'
+    runtimePaths=localRuntime(app)
+  }
   launchStep='打开本地账户'
   if(!smoke&&process.argv.includes('--migrate-storage')){app.exit(root===home?2:0);return}
   let fingerRequest
@@ -769,14 +782,19 @@ app.whenReady().then(async()=>{
     const permitted=wc===win?.webContents&&perm==='media'&&detail.mediaTypes?.length===1&&detail.mediaTypes[0]==='audio'&&Date.now()<allowAudioUntil
     cb(!!permitted)
   })
-  const appIcon=path.join(__dirname,process.platform==='win32'?'ui/daylog.ico':'ui/icon.png')
+  const png=path.join(__dirname,'ui/icon.png')
+  const windowsIcon=path.join(__dirname,'ui/daylog.ico')
+  const appIcon=process.platform==='win32'&&fs.existsSync(windowsIcon)?windowsIcon:png
   win=new BrowserWindow({width:1240,height:840,minWidth:965,minHeight:710,frame:false,show:false,backgroundColor:'#fafaf9',icon:appIcon,webPreferences:{offscreen:smoke,preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
   if(process.platform==='win32'){
     // Also set the shell identity for frameless windows and patch relaunches.
     const iconPath=installed?path.join(path.dirname(process.execPath),'Daylog.ico'):app.isPackaged?process.execPath:appIcon
     win.setAppDetails({appId,appIconPath:iconPath,appIconIndex:0,
       ...(app.isPackaged?{relaunchCommand:'"'+process.execPath+'"',relaunchDisplayName:'拾光 Daylog'}:{})})
-    win.setIcon(appIcon)
+    // An unavailable icon must not prevent opening the account or an update rollback.
+    try{win.setIcon(appIcon)}catch{
+      try{win.setIcon(png)}catch{if(app.isPackaged)win.setIcon(await app.getFileIcon(process.execPath))}
+    }
     if(installed&&!smoke)win.once('show',()=>setImmediate(()=>{
       branding.brandShortcuts(shell,[programs,pathsFor.personalFolders(app).desktop].filter(Boolean),process.execPath)
     }))
@@ -789,6 +807,7 @@ app.whenReady().then(async()=>{
     })===1)event.preventDefault()
   })
   const draftWrites=new Set()
+  win.on('blur',chatDrafts.flush)
   let normalClose=false,closingDraft=false
   win.on('close',e=>{
     if(transferring||accounts.changing||installing&&!relaunching)e.preventDefault()
@@ -796,10 +815,11 @@ app.whenReady().then(async()=>{
       e.preventDefault()
       if(!closingDraft){
         closingDraft=true
-        Promise.allSettled([...draftWrites]).then(()=>{
+        chatDrafts.flush()
+        Promise.all([...draftWrites]).then(()=>{
           closingDraft=false
           if(!win.isDestroyed())win.close()
-        })
+        },()=>{closingDraft=false})
       }
     }
     normalClose=!e.defaultPrevented&&!installing&&!relaunching
@@ -811,7 +831,7 @@ app.whenReady().then(async()=>{
     }
   })
   for(const event of ['did-start-loading','render-process-gone','destroyed']){
-    win.webContents.on(event,()=>{originals.clear();copyApprovals.cancelAll()})
+    win.webContents.on(event,()=>{diskAnalysis.stop();originals.clear();copyApprovals.cancelAll()})
   }
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',(e,url)=>{if(url!==win.webContents.getURL())e.preventDefault()})
@@ -831,8 +851,14 @@ app.whenReady().then(async()=>{
       if(action==='cancelFinger'){fingerRequest?.abort();return {}}
       if(action==='cancelUpdate'&&updateAbort){updateAbort.abort();return {}}
       if(installing)throw Error('正在安装更新')
+      if(action==='autoCheckUpdate'&&installed&&!smoke)return {data:await checkUpdates()}
       if(action==='size')return {data:win.isMaximized()}
       if(['min','max','close'].includes(action))return {data:await handle(action,arg)}
+      if(draftWrites.size&&generation===accounts.generation&&
+          ['register','login','switchAccount','logout','updateProfile','resetPassword','setRemember','forgetPassword','recoveryCode','setFingerprint','removeFingerprint','useSaved','fingerprintLogin','relocate','installUpdate'].includes(action)){
+        chatDrafts.flush()
+        await Promise.all([...draftWrites])
+      }
       const operation=accounts.dispatch(action,arg,generation,(a,v)=>handle(a,v,generation),stopWorkspace)
       if(['chatDraft','queuePut','queueDrop'].includes(action))draftWrites.add(operation)
       const data=await operation.finally(()=>draftWrites.delete(operation))
@@ -850,14 +876,11 @@ app.whenReady().then(async()=>{
   win.on('focus',checkExpiry)
   win.on('closed',()=>{clearInterval(expiryCheck);powerMonitor.off('resume',checkExpiry)})
   if(installed&&!smoke){
-    const tick=updater.schedule(checkUpdates)
-    const interval=setInterval(tick,60000)
-    interval.unref()
-    powerMonitor.on('resume',tick)
-    win.on('closed',()=>{clearInterval(interval);powerMonitor.off('resume',tick)})
+    const wake=()=>sendUpdate({wake:true})
+    powerMonitor.on('resume',wake)
+    win.on('closed',()=>powerMonitor.off('resume',wake))
     win.webContents.on('did-finish-load',()=>{
-      sendUpdate({offer:summaryOfUpdate(),checkedAt,checkFailed})
-      void tick()
+      sendUpdate({offer:summaryOfUpdate(),checkedAt,checkFailed,installed:true})
     })
   }
   launchStep='加载应用界面'

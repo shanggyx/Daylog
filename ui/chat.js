@@ -107,7 +107,7 @@ function chatEditor(current,waiting){
   return `<div id="commands" hidden></div>
     <div id="formatBar" hidden>${formatOptions.map(([k,g,l])=>actionIcon('format',g,l,k)).join('')}${grow}${btn('mdPreview','预览','tiny')}</div>
     <div id="editorPanes">
-      <textarea id="chatInput" data-thread="${esc(current)}" maxlength="12000" rows="3" placeholder="输入消息，或输入 / 查看命令" ${waiting?'disabled':''}></textarea>
+      <textarea id="chatInput" spellcheck="false" data-thread="${esc(current)}" maxlength="12000" rows="3" placeholder="输入消息，或输入 / 查看命令" ${waiting?'disabled':''}></textarea>
       <div id="mdPreview" class="formatted" hidden></div>
     </div>`
 }
@@ -243,7 +243,7 @@ function revisionDialog(turn,edit,selected=turn.provider){
   if(!profilesCache.length)return modelSettings()
   dialog(edit?'编辑并重新发送':'重新生成回答',`<div class="revision">
     <label>本次模型<select id="revisionModel">${modelOptions()}</select></label>
-    <label>问题<textarea rows="5" maxlength="12000" id="revisionText" ${edit?'':'readonly'}>${esc(turn.question)}</textarea></label>
+    <label>问题<textarea rows="5" maxlength="12000" id="revisionText" spellcheck="false" ${edit?'':'readonly'}>${esc(turn.question)}</textarea></label>
     <p class="sub">本次选择不改变默认模型。只发送本轮文字和同一服务下的前文。${turn.files.length?'原附件不随新版本发送。':''}不会重新调用工具或读取历史。成功后保留原对话，可用消息旁的箭头切换版本。</p>
   </div>`,btn('dismiss','取消','outline')+btn('sendRevision',edit?'发送新版本':'重新生成','primary',turn.num))
   if(profilesCache.some(c=>modelKey(c)===selected))$('#revisionModel').value=selected

@@ -7,6 +7,7 @@
   const parse=node?require('./library-intent.js'):libraryIntent
   const {desktopIntent:desktop,simpleIntent:simple}=node?require('./intent.js'):root
   const shelf=node?require('./shelf-intent.js'):root.ShelfIntent
+  const daily=node?require('./daily-reminder.js'):root.DailyReminder
   const review=node?require('./recap-intent.js'):root.RecapIntent
   const plan=(text,withModel=false)=>{
     const raw=String(text||'').trim()
@@ -17,6 +18,10 @@
     if(!raw)return result('empty')
     if(raw.includes('【资料引用'))return result('clarify','已插入本机资料。请核对内容后手动选择执行方式，自动分流不会发送选段。','guard')
     if(raw.includes('【工作回顾'))return result('clarify','回顾已插入，自动分流不会转发工作记录。请先核对并手动选择执行方式。','guard')
+    const proposed=daily.suggest(raw)
+    if(proposed)return {...result('reminder','先核对时间和内容，确认后才启用本机每日提醒。','explicit'),proposed}
+    if(/(?:每天|每日|每晚|每早|daily|every day).*(?:提醒|remind)|(?:提醒我|remind me).*(?:每天|每日|daily|every day)/i.test(raw)&&/取消|停止|关闭|不要|别再|不用|别提醒|cancel|stop|disable|don't|do not/i.test(raw))
+      return result('clarify','未改变提醒设置。可在工具箱的「每日提醒」中查看或关闭。','guard')
     const scope=parse.boundary(raw)
     if(scope){
       const recap=scope.documentsOnly&&review.intent(advice.focus||raw,advice)
