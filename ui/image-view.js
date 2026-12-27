@@ -45,6 +45,7 @@ class PhotoPose{
 
 const photoCleanups=new Set()
 function disposePhotos(){
+  if(typeof document!=='undefined')PreviewArrows.clear(modal)
   for(const dispose of photoCleanups)dispose()
 }
 if(typeof document!=='undefined')document.addEventListener('close',e=>{

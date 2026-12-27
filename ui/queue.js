@@ -212,6 +212,10 @@ async function sendChat(revision,when=0){
   if(revision&&(activeChat()||list.length))return notify('请先处理当前队列')
   const command=!revision&&!when&&/^\/(goal|docker)(?:\s+([\s\S]*))?$/.exec($('#chatInput').value.trim())
   if(command)return extraAction({goal:'extraGoal',docker:'extraDocker'}[command[1]],command[2]||'')
+  const local=!revision&&localReview.chatPlan()
+  if(local)return when?notify('本机回顾和文件操作无法排队发送。'):localReview.execute(local,'chat')
+  if(!revision&&libraryIntent($('#chatInput').value)?.tooLong)return notify('资料问题最多 512 字，请缩短后查找')
+  if(!revision&&library.shouldAsk())return when?notify('资料问答仅在本机即时查找，无法定时发送'):library.open(true)
   if(!revision&&!when&&chatDocument())return centerAction('jobFromChat')
   if(!revision&&engine.mode==='rules')return modelSettings()
   const files=revision?[]:[...attached()]

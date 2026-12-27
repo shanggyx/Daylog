@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-:root{--ink:#27282b;--muted:#808187;--line:#e9e8e5;--orange:#e85a27;--pale:#ffede1;--bg:#fafaf9}
+:root{--ink:#27282b;--muted:#676970;--line:#e9e8e5;--orange:#e85a27;--pale:#ffede1;--bg:#fafaf9}
 body{margin:0;display:flex;height:100vh;background:var(--bg);color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;user-select:none}
 button,input,select,textarea{font:inherit;color:inherit}
 button{border:0;background:transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;padding:8px 12px;white-space:nowrap;transition:background .14s}
@@ -72,7 +72,7 @@ h2{font-size:16px}h3{font-size:14px}
 .quick .badge{height:38px;width:38px}
 .count{background:#f5f4f2;border-radius:6px;color:#777773;font-size:12px;padding:1px 7px}
 .dates{display:inline-flex;align-items:center;background:white;border:1px solid var(--line);border-radius:8px;padding:2px}
-.dates button{padding:6px}.dates svg{width:15px;height:15px}
+.dates button{padding:6px;min-width:30px;min-height:26px}.dates svg{width:15px;height:15px}
 input,textarea,select{border:1px solid #e1e0dd;outline:none;background:white;border-radius:9px;padding:9px 12px;min-width:0}
 input:focus,textarea:focus,select:focus{border-color:#f39463}
 input[type=date]{font-size:13px;padding:4px 6px;border:0;width:134px}
@@ -92,7 +92,11 @@ textarea{resize:vertical;min-height:130px;display:block}
 .empty{padding:44px 10px;text-align:center;color:#888;white-space:normal}
 .empty svg{display:block;margin:0 auto 12px;width:28px;height:28px}
 dialog{width:550px;color:inherit;border:1px solid #eee;border-radius:17px;box-shadow:0 22px 75px #1a120922;padding:23px;max-height:85vh;overflow:auto}
-dialog::backdrop{background:#26231f42}
+dialog #modelForm .guide{display:inline-flex;min-height:26px;padding-inline:4px;vertical-align:middle}
+dialog::backdrop{background:#26231f42;cursor:default}
+dialog .cardhead [data-do=dismiss]{width:32px;height:32px;padding:0;flex:none;color:var(--ink)}
+dialog:has(#title)>.message{display:block;min-height:1.6em;margin:6px 0 0}
+dialog:has(#title)>.actions{margin-top:4px}
 dialog input,dialog textarea{width:100%;margin:7px 0}
 dialog h2{font-size:18px;overflow-wrap:anywhere}
 .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}

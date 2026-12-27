@@ -36,22 +36,26 @@ function referenceMenu(){
     if(p?.kind==='tool')tools.push(['tool:'+id,p.name])
     else if(cfg.summarize!==false)sources.push(['source:'+id,state.labels[id]||p?.name||id])
   }
-  const groups=[['引用范围',[['auto','自动引用'],['off','不引用'],['history','历史记录']]],['数据来源',sources],['工具与插件',tools]]
+  const groups=[['引用范围',[['auto','自动引用记录'],['off','不引用'],['history','历史记录']]],['数据来源',sources],['工具与插件',tools]]
   if(!groups.some(([,opts])=>opts.some(([id])=>id===chatTarget)))chatTarget='auto'
-  return '<select id="chatTarget" aria-label="调用历史和插件" title="自动识别工作回顾，或指定要调用的插件">'+groups.map(([label,opts])=>'<optgroup label="'+label+'">'+opts.map(([id,name])=>'<option value="'+esc(id)+'" '+(id===chatTarget?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>'
+  return '<select id="chatTarget" aria-label="调用历史和插件" title="自动引用会把识别到的工作记录附给当前模型。选择「不引用」可关闭。">'+groups.map(([label,opts])=>'<optgroup label="'+label+'">'+opts.map(([id,name])=>'<option value="'+esc(id)+'" '+(id===chatTarget?'selected':'')+'>'+esc(name)+'</option>').join('')+'</optgroup>').join('')+'</select>'
 }
 function chatDocument(){
-  return !activeChat()&&!pendingChats().length&&!attached().length&&chatTarget==='auto'&&localDocument($('#chatInput')?.value||'')
+  const text=$('#chatInput')?.value||''
+  return !activeChat()&&!pendingChats().length&&!attached().length&&chatTarget==='auto'&&!libraryIntent.boundary(text)&&localDocument(text)
 }
 function paintLocalAction(){
   const button=$('.send-group .primary')
   if(!button)return
-  const local=chatDocument()
-  if(local===button.classList.contains('local-launch'))return
-  button.classList.toggle('local-launch',local)
+  const guide=localReview.chatPlan(),lookup=!guide&&library.shouldAsk(),local=guide||lookup||chatDocument()
+  const kind=guide?.route||''
+  if(!!local===button.classList.contains('local-launch')&&lookup===button.classList.contains('library-launch')&&kind===(button.dataset.local||''))return
+  button.dataset.local=kind
+  button.classList.toggle('local-launch',!!local)
+  button.classList.toggle('library-launch',lookup)
   button.dataset.do=local||engine.mode!=='rules'?'sendChat':'modelSettings'
-  button.innerHTML=local?icon('folder-open')+'本机处理':engine.mode==='rules'?'配置模型':sendLabel()
-  button.title=local?'不调用模型，转至任务中心查找或打开文档':''
+  button.innerHTML=guide?icon(kind==='shelf'?'folder-open':'calendar-days')+(kind==='shelf'?'整理文件':'回顾工作'):lookup?icon('book-open')+'查资料':local?icon('folder-open')+'本机处理':engine.mode==='rules'?'配置模型':sendLabel()
+  button.title=guide?guide.message:lookup?'只在本机查找，不调用模型':local?'不调用模型，转至任务中心查找或打开文档':''
   draw()
 }
 function chatControls(){

@@ -21,13 +21,18 @@ document.addEventListener('change',e=>{
   soundChoices.set(file,e.target.value)
   if(e.target.value==='audio'&&!engine.audio)notify('请先在「管理模型」中为支持声音的模型开启音频输入')
 })
+const maxChatFiles=9
+const validChatFile=file=>file.size>0&&file.size<=(videoAttachment(file)?maxVideo:maxFile)
+const binaryAttachment=file=>/\.(bin|exe|dll|sys|so|wasm|class|msi|iso|apk|db|sqlite3?|parquet|npy|npz|safetensors|onnx|rar|7z|tar|gz|bz2|xz)$/i.test(file.name)
+function binarySummary(file){
+  return {images:[],toolFile:false,text:'二进制附件 '+file.name.slice(0,220)+'，'+file.size+' 字节。没有可解析的文本，仅提供文件名和大小，不能推断文件内容。'}
+}
 function attach(files){
   if(composerBusy()||modal.open||view!=='chat')return
   const list=[...attached()]
   for(const file of files){
-    if(list.length>=9){notify('每条消息最多 9 个附件');break}
-    const movie=videoAttachment(file)
-    if(!file.size||file.size>(movie?maxVideo:maxFile)){notify('请检查附件大小，文件、图片与音频最多 500 MB，视频最多 1 GB');continue}
+    if(list.length>=maxChatFiles){notify('每条消息最多 '+maxChatFiles+' 个附件');break}
+    if(!validChatFile(file)){notify('请检查附件大小，文件、图片与音频最多 500 MB，视频最多 1 GB');continue}
     list.push(file)
   }
   setAttachments(list)
@@ -177,15 +182,17 @@ async function extract(file,job,sound=''){
     try{images.push(picture(img,img.width,img.height,1536))}finally{img.close()}
     text='图片（首帧）'
   }else{
+    if(binaryAttachment(file))return binarySummary(file)
     const raw=new Uint8Array(await file.slice(0,65536).arrayBuffer())
-    toolFile=file.size>raw.length||!raw.includes(0)
-    const utf16=raw[0]===255&&raw[1]===254
-    if(!utf16&&raw.includes(0))throw Error('无法读取二进制文件，请转换为文本或常用文档')
-    try{text=new TextDecoder(utf16?'utf-16le':'utf-8',{fatal:true}).decode(raw,{stream:file.size>raw.length})}
+    const utf16=raw[0]===255&&raw[1]===254?'utf-16le':raw[0]===254&&raw[1]===255?'utf-16be':''
+    const decode=encoding=>new TextDecoder(encoding,{fatal:true}).decode(raw,{stream:file.size>raw.length})
+    try{text=decode(utf16||'utf-8')}
     catch{
-      try{text=new TextDecoder('gb18030',{fatal:true}).decode(raw,{stream:file.size>raw.length})}
-      catch{throw Error('无法读取文字，请使用 UTF-8 文本或常用文档')}
+      if(utf16)return binarySummary(file)
+      try{text=decode('gb18030')}catch{return binarySummary(file)}
     }
+    if(/[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(text))return binarySummary(file)
+    toolFile=!utf16
   }
   if(!text.trim()&&!(toolFile&&file.size>65536))throw Error(file.name+' 没有可读取的内容')
   const cap=Math.min(16000,Math.floor(32000/job.files.length))

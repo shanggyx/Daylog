@@ -1,0 +1,15 @@
+.thread-row [draggable=true]:active{cursor:grabbing}
+.composer.drop-active{outline:2px dashed var(--mark);outline-offset:3px;background:var(--tint)}
+dialog:has(#dropRows){width:min(640px,94vw)}
+.drop-actions,#dropRows label{display:flex;align-items:center;gap:9px}
+.drop-actions{flex-wrap:wrap;margin:3px 0 10px}
+.drop-actions small{margin-left:auto;font-variant-numeric:tabular-nums}
+#dropRows{max-height:40vh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px}
+#dropRows label{padding:9px 11px;cursor:pointer;line-height:1.45}
+#dropRows label+label{border-top:1px solid var(--line)}
+#dropRows label:hover{background:var(--soft)}
+#dropRows label:has(:checked){background:var(--tint)}
+#dropRows label:has(:disabled){color:var(--muted);cursor:default}
+#dropRows input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--mark)}
+#dropRows span{overflow-wrap:anywhere;flex:1;min-width:0}
+#dropRows small{white-space:nowrap}

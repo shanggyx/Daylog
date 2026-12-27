@@ -36,15 +36,20 @@ function conflictsWithLaunch(text){
 function desktopIntent(input,explicit=false){
   const raw=String(input||'').trim().replace(/[。！？!?]+$/,'')
   if(!raw)return explicit?{kind:'help'}:null
-  const verb=/^(?:(?:你好|我想让你|请你|能帮我|麻烦|劳驾|请|能否|能不能|可以|给我|帮我|帮忙|帮我把|我想要|我想|我要|替我|把|同时|再|直接)[，,\s]*)*(打开|开启|启动|切到|进入|跳转到|调出|查找|帮我找|找一找|找一下|找找|找到|寻找|搜索|定位|搜一下|搜搜|找|搜|open\b|find\b|search\b)/i
+  if(/^(?:请\s*)?(?:(?:别|不要|无需|不用|不必|取消|不想|不需要|禁止|避免)\s*(?:再|帮我|给我|去|直接|自动)*\s*(?:打开|启动|开启|查找|搜索|定位|调出|切到)|(?:never|do not|don't|dont)\s+(?:open|launch|find)\b)/i.test(raw))return {kind:'clarify'}
+  if(/^(?:请|帮我|请帮我)?选择(?:多个|几个|一些)?文件(?:夹)?$/.test(raw))return {kind:'pick',folder:raw.endsWith('夹')}
+  const verb=/^(?:(?:你好|我想让你|请你|能帮我|麻烦|劳驾|请|能否|能不能|可以|给我|帮我|帮忙|帮我把|我想要|我想|我要|替我|把|同时|再|直接)[，,\s]*)*(打开|开启|启动|切到|进入|跳转到|调出|查找|帮我找|找一找|找一下|找找|找到|寻找|搜索|定位|搜一下|搜搜|找|搜|open\b|launch\b|find\b|search\b)/i
   let body=raw.replace(/^(?:请)?(?:帮我|给我)?把(.+?)打开$/,'打开 $1')
   const match=body.match(verb)
   let direct=/^[“"']?[A-Za-z]:[\\/]/.test(body)
   const groupPrefix=/^(?:(?:QQ|微信|WeChat|Weixin)\s*(?:的)?群|群聊)/i.test(body)
-  const search=!!match&&!/打开|开启|启动|切到|进入|跳转到|调出|open/i.test(match[1])
+  const search=!!match&&!/打开|开启|启动|切到|进入|跳转到|调出|open|launch/i.test(match[1])
   if(!match&&!direct&&!groupPrefix&&!explicit)return null
   if(match)body=body.slice(match[0].length).trim()
   body=body.replace(/^(?:一下|下(?!载)|并打开|并且打开|名为|叫做|叫|我的|电脑上(?:的)?|本机(?:上)?(?:的)?)\s*/,'').replace(/[，, ]*(?:谢谢|可以吗|好吗|吧)$/,'').trim()
+  if(!direct&&/^浏览器\s*(?:Chrome|Edge)$/i.test(body))body=body.replace(/^浏览器\s*/,'')
+  if(!explicit&&!direct&&body==='思路')return null
+  if(!direct&&/[,，;；]\s*(?:别|不要|不用|禁止)(?:再)?(?:发送|删除|修改|发消息|启动|打开)/.test(body))return {kind:'clarify'}
   const clean=s=>s.trim().replace(/^[“「『《"'‘【]+|[”」』》"'’】]+$/g,'').trim()
   if(!direct&&conflictsWithLaunch(raw)&&(
     /^(?:微信|wechat|weixin|QQ|群聊)/i.test(body)||
@@ -72,7 +77,7 @@ function desktopIntent(input,explicit=false){
   // Additional instructions take precedence over a filename in automatic mode.
   // Quoted names, plain paths and explicit desktop mode keep literal file names.
   if(!explicit&&(match||direct)){
-    if(match&&/^(启动|开启|切到|进入|跳转到|调出)$/.test(match[1])&&!/目录|文件夹/.test(body))return null
+    if(match&&/^(启动|开启|切到|进入|跳转到|调出|launch)$/i.test(match[1])&&!/目录|文件夹/.test(body))return null
     const instruction=body.replace(/"[^"]*"|“[^”]*”|「[^」]*」|《[^》]*》/g,' TARGET ')
     const literal=/^(?:文件夹|文件|文档|目录)(?:\s+|[：:]\s*)[^，,；;。\s]+$|^[^\s，,；;。]+\.[\w-]{1,12}$|^[^，,；;。\s]+(?:文件夹|文件|目录)$/.test(instruction)
     const followUp=/(?:并(?:且)?|然后|之后|顺便|再|接着|同时|帮我|替我|[，,；;。]|(?<!文件夹|文件|文档|目录)\s)\s*(?:请|帮我|给我|尝试|自动|继续|检查一下)?\s*(?:运行|修改|修复|修正|改成|更改|更新|分析|重构|编译|检查|排查|测试|执行|启动|调试|提交|部署|解决|优化|实现|新增|添加|删除|写入|安装|解释|总结|重写|生成|翻译|验证|review|fix|debug|edit|run|build|refactor|change|update|analy[sz]e)/i
@@ -100,6 +105,11 @@ function desktopIntent(input,explicit=false){
     const c=body[i]
     if(end){if(c===end)end='';else token+=c;continue}
     if('"“「《'.includes(c)){end=({'"':'"','“':'”','「':'」','《':'》'})[c];continue}
+    // Split a standalone conjunction only after a complete file token and outside quotes.
+    if((c==='a'||c==='A')&&/\s/.test(body[i-1])&&/^and\s/i.test(body.slice(i))&&/\.[\w-]{1,12}$/.test(token.trim())){
+      if(!/^[^,，；;\n]*\.[\w-]{1,12}(?:$|\s|["”」》])/i.test(body.slice(i+3)))return {kind:'clarify'}
+      finish();i+=2;continue
+    }
     if(/[、，；;\r\n]/.test(c)||c===','&&!direct||c==='和'&&(/\.[\w]+$/.test(token.trim())||/["”」》]/.test(body[i-1])||/^\s*[a-z]:\\/i.test(body.slice(i+1))))finish()
     else token+=c
   }

@@ -1,0 +1,42 @@
+dialog:has(#libraryBox){width:min(820px,94vw);max-height:94vh;padding:20px 24px;overflow:hidden}
+dialog:has(#libraryBox)>.actions{display:none}
+dialog:has(#libraryBox)>.message{margin:3px 0}
+#libraryBox{display:flex;flex-direction:column;gap:9px;height:min(664px,calc(94vh - 121px));min-height:0}
+#libraryBox [hidden]{display:none!important}
+#libraryBox .lib-form{display:grid;grid-template-columns:1fr 1.85fr auto;gap:8px;margin-top:6px}
+#libraryBox input,#libraryBox select{margin:0;min-width:0}
+#libraryBox input[type=checkbox]{width:15px;height:15px;accent-color:var(--mark);flex-shrink:0}
+#libraryBox button.tiny{font-size:13px;padding:5px 9px;gap:5px}
+#libraryBox .lib-scope,#libraryBox .lib-tools,#libraryBox .lib-name{gap:6px;font-size:13px}
+#libraryBox .lib-scope label{display:flex;align-items:center;gap:6px;margin:0 6px 0 0;color:var(--muted);font-size:13px;cursor:pointer}
+#libraryBox .lib-name{margin-bottom:4px}
+#libraryBox .lib-name strong{font-weight:550;user-select:text}
+#libraryBox .lib-name select{width:auto;height:34px;padding:3px 9px;font-size:13px;line-height:1.4}
+#libSources{max-height:100px;overflow:auto;background:var(--soft);padding:10px 14px;border-radius:9px;overflow-wrap:anywhere;user-select:text;font-size:13px}
+#libStatus{font-size:13px;color:var(--muted);line-height:1.6;user-select:text;overflow-wrap:anywhere;max-height:48px;overflow-y:auto}
+#libScroll.lib-stale{opacity:.55}
+#libraryBox .primary{background:var(--ink);color:var(--surface);box-shadow:none;font-weight:550}
+#libraryBox .primary:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 85%,var(--surface))}
+#libraryBox .primary:disabled{opacity:.38}
+#libraryBox :is(input[type=search],select):focus{border-color:var(--muted);box-shadow:0 0 0 2px color-mix(in srgb,var(--muted) 12%,transparent)}
+#libScroll{flex:1;overflow:auto;min-height:0;scrollbar-gutter:stable;border-block:1px solid var(--line);padding:6px 0}
+#libraryBox .lib-source{display:flex;text-align:left;width:100%;justify-content:flex-start;white-space:normal;gap:12px;padding:10px 12px}
+.lib-source>span>span{display:block;color:var(--muted);font-size:12px}
+.lib-source>span{overflow-wrap:anywhere}
+.lib-source svg{color:var(--muted)}
+#libraryBox .lib-none{text-align:center;color:var(--muted);padding:34px 16px;line-height:1.9}
+#libraryBox .lib-none strong{font-size:15px;color:var(--ink)}
+#libraryBox .lib-answer{padding:12px 16px;background:var(--soft);border-radius:11px;margin:3px 6px 12px 0}
+#libraryBox .lib-answer b{font-size:12px;color:var(--muted);font-weight:550}
+#libraryBox .lib-answer div{margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.75;user-select:text}
+#libraryBox .lib-line{display:grid;grid-template-columns:18px 58px minmax(0,1fr);gap:7px;font-weight:400;cursor:pointer;padding:8px 12px;font-size:14px;line-height:1.65;margin:0;border-radius:7px}
+#libraryBox .lib-line>input{margin-top:4px}
+#libraryBox .lib-line>span:first-of-type{color:var(--muted);font:12px/23px Consolas,monospace}
+#libraryBox .lib-line>span:last-of-type{user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
+#libraryBox mark{background:color-mix(in srgb,var(--orange) 16%,transparent);color:var(--ink);border-radius:3px;font-weight:600}
+#libraryBox .lib-line:hover,#libraryBox .lib-source:hover{background:var(--soft)}
+#libraryBox .lib-line:has(input:checked){background:var(--tint)}
+#libraryBox .lib-footer{gap:10px;min-height:45px;font-size:13px}
+#libraryBox .lib-footer strong{font-weight:550}
+#libraryBox .danger{color:#c54c35}
+#libraryBox .lib-tools #libFilter{width:100px;height:34px;padding:4px 10px}

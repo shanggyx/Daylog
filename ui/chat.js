@@ -98,7 +98,7 @@ function turnMarkup(t){
 }
 function threadRows(threads,current){
   return threads.map(t=>`<div class="thread-row ${t.id===current?'selected':''}">
-    <button data-do="selectThread" title="${esc(t.title)}" data-val="${t.id}">
+    <button data-do="selectThread" draggable="true" title="${esc(t.title)} · 拖入输入框引用此会话" data-val="${t.id}">
       ${icon(t.pinned?'pin':'message-square')}<span class="clip">${esc(t.title)}</span>${pendingChats(t.id).some(item=>!item.when)?'<small>队列 '+pendingChats(t.id).filter(item=>!item.when).length+'</small>':unsavedDrafts.has(t.id)?'<small>未保存</small>':t.hasDraft?'<small>草稿</small>':''}${chatSignals(t.id)}
     </button>${actionIcon('extraCopyThread','link','复制会话链接',t.id,'thread-copy')}${actionIcon('pinThread',t.pinned?'pin-off':'pin',t.pinned?'取消置顶':'置顶对话',t.id,'pin')}
   </div>`).join('')||'<div class="empty">暂无对话</div>'
@@ -169,6 +169,10 @@ function updateEditor(){
   }
 }
 const chatShortcuts=[
+  ['回顾','按时间和来源回顾自己的活动','calendar-days','localRecap'],
+  ['整理','预览、分类或恢复本机文件','folder-open','localShelf'],
+  ['移除','选择文件并移到可恢复区','trash-2','localRemove'],
+  ['资料','查询本机文本资料','book-open','library'],
   ['goal','创建持续目标','target','extraGoal'],
   ['docker','临时运行 Python','box','extraDocker'],
   ['md','切换 Markdown 编辑','square-pen','toggleMD'],

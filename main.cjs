@@ -34,6 +34,9 @@ const alerts=require('./lib/alerts.cjs').chatAlerts(require('electron'),()=>win,
   generation=>!!accounts?.user&&!accounts.expired()&&!accounts.changing&&accounts.generation===generation,smoke)
 const updater=require('./lib/update.cjs')
 const installed=app.isPackaged&&fs.existsSync(path.join(path.dirname(process.execPath),'Daylog.ico'))
+const branding=require('./lib/branding.cjs')
+const appId=branding.launchId(installed,smoke,app.isPackaged)
+app.setAppUserModelId(appId)
 let installing=false,relaunching=false,updateOffer=null,checking,updateAbort,checkedAt=0,checkFailed=false
 function sendUpdate(status){
   if(win&&!win.isDestroyed())win.webContents.send('daylog-update',status)
@@ -109,7 +112,26 @@ function center(){
 const originals=new (require('./lib/original.cjs').Originals)(
   id=>request('originalRecord',id),()=>smoke?[]:[accounts.root,app.getPath('userData')],
   g=>!!accounts.user&&accounts.generation===g&&!accounts.changing&&!accounts.expired())
-function detach(){models.stopTitles();originals.clear();alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
+const localLibrary=require('./lib/library.cjs').library({
+  request,active:g=>!!accounts?.user&&!accounts.expired()&&!accounts.changing&&accounts.generation===g,
+  blocked:()=>smoke?[]:reserved(),
+  defaults:()=>{
+    if(smoke)return [path.resolve('.smoke/local-fixture')]
+    const dirs=pathsFor.personalFolders(app)
+    return [dirs.desktop,path.join(require('node:os').homedir(),'Desktop'),dirs.documents,dirs.downloads]
+  },
+  pick:async folder=>{
+    if(smoke)return
+    const result=await dialog.showOpenDialog(win,{
+      title:folder?'添加资料目录 · 仅在本机查找':'选择文本资料 · 仅在本机查找',
+      properties:[folder?'openDirectory':'openFile'],
+      filters:folder?[]:[{name:'文本资料',extensions:['txt','md','markdown','csv','tsv','json','jsonl','ini','log','yaml','yml','rst']}]
+    })
+    return result.filePaths[0]
+  }
+})
+const textSession=new (require('./lib/assist-session.cjs').TextSession)()
+function detach(){textSession.stop();localLibrary.clear();models.stopTitles();originals.clear();alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
 app.on('before-quit',()=>{require('./lib/workbench.cjs').stopPython();detach()})
 let viewer
 let toolSession
@@ -352,8 +374,20 @@ async function moveFolder(arg){
     return dest
   }finally{transferring=false}
 }
+const fileShelf=require('./lib/file-shelf.cjs').createShelf({
+  pick:async()=>{
+    const picked=await dialog.showOpenDialog(win,{title:'选择本次整理的文件夹',properties:['openDirectory']})
+    return !picked.canceled&&picked.filePaths[0]
+  },
+  blocked:reserved,
+  available:()=>!installing
+})
 async function handle(action,arg,generation) {
+  if(action==='fileShelf')return fileShelf(accounts,arg)
   switch(action) {
+    case 'assistList':case 'assistSend':case 'assistAbort':return textSession.handle(accounts,action,arg)
+    case 'librarySearch':case 'libraryRead':case 'libraryChoose':case 'libraryForget':case 'libraryCancel':
+      return localLibrary.handle(action,arg,generation)
     case 'visitRead':case 'visitOpen':case 'visitPreview':{
       const href=await request('browserVisit',{id:arg?.id})
       if(generation!==accounts.generation||accounts.changing||accounts.expired())throw Error('请重新登录')
@@ -656,7 +690,7 @@ async function handle(action,arg,generation) {
         const owner=accounts.generation
         if(['chrome','edge'].includes(id)){
           const isolated=smoke?app.getPath('userData'):null
-          options=arg.custom?[]:pathsFor.sourceOptions(id,isolated||app.getPath('appData'),isolated||process.env.LOCALAPPDATA)
+          options=arg.custom?[]:pathsFor.sourceOptions(id,undefined,isolated||process.env.LOCALAPPDATA)
           if(!options.length){
             const chosen=await pick('选择浏览器配置目录下的 History 文件',false,'*')
             if(!chosen)return
@@ -704,9 +738,12 @@ async function handle(action,arg,generation) {
     default:throw Error('不支持的操作')
   }
 }
+let launchStep='读取当前用户的 Daylog 配置目录'
 app.whenReady().then(async()=>{
   const home=app.getPath('userData')
+  launchStep='核对原有数据目录'
   const root=smoke?rootFor(home):await initialize(home)
+  launchStep='打开本地账户'
   if(!smoke&&process.argv.includes('--migrate-storage')){app.exit(root===home?2:0);return}
   let fingerRequest
   let scanFingerprint=smoke?async()=>false:signal=>require('./lib/fingerprint.cjs').verifyFingerprint(win,signal)
@@ -722,11 +759,10 @@ app.whenReady().then(async()=>{
   }
   await accounts.restoreOnOpen(!process.argv.includes('--daylog-after-update'))
   ticket=null
-  const branding=require('./lib/branding.cjs'),appId=branding.launchId(installed,smoke)
-  const {programs,startup:startupDir}=pathsFor.shellFolders(app.getPath('appData'))
-  if(process.platform==='win32'&&installed&&!smoke)branding.repairDevelopmentShortcut(shell,programs)
-  app.setAppUserModelId(appId)
-  auto=startup(smoke?path.join(app.getPath('userData'),'Startup'):startupDir,shell,installed&&!smoke?process.execPath:undefined)
+  launchStep='初始化桌面窗口'
+  const {programs,startup:startupDir}=smoke?{startup:path.join(home,'Startup')}:pathsFor.launchFolders(app)
+  if(process.platform==='win32'&&installed&&programs)branding.repairDevelopmentShortcut(shell,programs)
+  auto=startup(startupDir,shell,installed&&!smoke?process.execPath:undefined)
   protocol.handle('daylog-media',req=>req.url.startsWith('daylog-media://original/')?originals.serve(req):serveMedia(req,accounts,request))
   session.defaultSession.setPermissionCheckHandler((wc,perm,origin,detail)=>wc===win?.webContents&&perm==='media'&&detail.mediaType==='audio'&&Date.now()<allowAudioUntil)
   session.defaultSession.setPermissionRequestHandler((wc,perm,cb,detail)=>{
@@ -737,7 +773,7 @@ app.whenReady().then(async()=>{
   win=new BrowserWindow({width:1240,height:840,minWidth:965,minHeight:710,frame:false,show:false,backgroundColor:'#fafaf9',icon:appIcon,webPreferences:{offscreen:smoke,preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
   if(process.platform==='win32'){
     // Also set the shell identity for frameless windows and patch relaunches.
-    const iconPath=installed?path.join(path.dirname(process.execPath),'Daylog.ico'):appIcon
+    const iconPath=installed?path.join(path.dirname(process.execPath),'Daylog.ico'):app.isPackaged?process.execPath:appIcon
     win.setAppDetails({appId,appIconPath:iconPath,appIconIndex:0,
       ...(app.isPackaged?{relaunchCommand:'"'+process.execPath+'"',relaunchDisplayName:'拾光 Daylog'}:{})})
     win.setIcon(appIcon)
@@ -824,12 +860,13 @@ app.whenReady().then(async()=>{
       void tick()
     })
   }
+  launchStep='加载应用界面'
   await win.loadFile(path.join(__dirname,'ui/index.html'))
   windowReady=true
   if(smoke)await require('./tests/smoke.cjs')({win,app,auto,request,accounts,checkExpiry,setScanner:fn=>{scanFingerprint=fn}})
   else if(activateOnLoad)activateWindow()
   else win.show()
   if(!smoke)app.emit('daylog-window-ready')
-}).catch(e=>{console.error(e);if(!smoke&&!process.argv.includes('--migrate-storage'))dialog.showErrorBox('拾光无法打开数据目录','请检查存储磁盘是否已连接。\n'+e.message);app.exit(1)})
+}).catch(e=>{console.error(e);if(!smoke&&!process.argv.includes('--migrate-storage'))dialog.showErrorBox('拾光启动失败',launchStep+'时出错。\n'+e.message);app.exit(1)})
 app.on('window-all-closed',()=>app.quit())
 }

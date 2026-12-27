@@ -151,6 +151,7 @@ test('T3 requires one matching approval, editing, cancellation and replay cannot
   assert.equal(hub.snapshot().jobs.length,0)
   hub.setProject(dir)
   const approve=(key,changes)=>hub.approve({key,text,project:dir,...changes})
+  assert.throws(()=>approve(first.approval),'changing project invalidates the pending approval')
   assert.throws(()=>approve(first.approval,{text:'不同任务'}))
   assert.throws(()=>approve(first.approval,{project:'D:\\other'}))
   hub.cancelSubmission()
@@ -166,6 +167,23 @@ test('T3 requires one matching approval, editing, cancellation and replay cannot
     assert.throws(()=>hub.approve({key:pending.approval,text:'修改代码',project:dir}))
   }
   assert.equal(hub.snapshot().jobs.length,1)
+})
+test('project switch and preview downshift cannot approve a different job',async t=>{
+  const {hub,dir}=setup(t)
+  hub.setProject(dir)
+  const text='实现一个活动页',opts={route:'t3',text,project:dir}
+  const a=await hub.submit(opts)
+  assert.ok(a.canPreview)
+  const sub=mkdtempSync(path.join(dir,'task-'))
+  hub.setProject(sub); hub.setProject(dir)
+  assert.throws(()=>hub.approve({text,key:a.approval,project:dir}))
+  const b=await hub.submit(opts)
+  const id=hub.approve({key:b.approval,text,project:dir,previewOnly:true}).id
+  assert.equal(hub.get(id).preview,true)
+  assert.throws(()=>hub.approve({key:b.approval,text,project:dir}))
+  const c=await hub.submit({...opts,route:'cursor',model:'default'})
+  assert.equal(c.canPreview,false)
+  assert.throws(()=>hub.approve({key:c.approval,text,project:dir,previewOnly:true}))
 })
 test('unclear and cancelled submissions leave no queue or desktop side effects',async t=>{
   const {hub,effects}=setup(t)

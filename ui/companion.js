@@ -39,8 +39,36 @@ function revokePictures(){
   for(const url of pictureURLs)URL.revokeObjectURL(url)
   pictureURLs.clear()
 }
+function isChatImage(file){
+  return !!file&&(/^image\/(png|jpeg|webp|gif|bmp)$/i.test(file.mime||file.type)||/\.(jpeg|jpg|png|gif|webp|bmp)$/i.test(file.name))
+}
+function openChatPicture(value){
+  const draft=value.startsWith('#'),owner=sessionInfo.generation,thread=threadId
+  const list=draft?[...attached()]:workspace.turns.flatMap(t=>t.files||[])
+  const file=draft?list[Number(value.slice(1))]:list.find(f=>f.id===value)
+  const photos=list.filter(isChatImage),index=photos.indexOf(file)
+  if(index<0)return notify('图片已变动，请重新选择')
+  function show(index,step){
+    if(threadId!==thread||sessionInfo.generation!==owner||view!=='chat')return modal.close()
+    const file=photos[index]
+    const exists=draft?attached().includes(file):workspace.turns.some(t=>t.files?.some(f=>f.id===file.id))
+    if(!exists)return modal.close()
+    const src=pictureSource(file)
+    dialog(file.name,'<div class="picture-frame"><img id="lightbox" alt="'+esc(file.name)+'" src="'+esc(src)+'"></div>',
+      '<button data-photo="extraImageCopy" class="outline">复制图片</button>'+
+      (draft?'<button data-photo="extraImageSave" class="primary">保存 PNG</button>':btn('saveAttachment','另存原图','primary',file.id)))
+    mountPhoto($('#lightbox'),{
+      file,save:draft?null:()=>modal.querySelector('[data-do="saveAttachment"]').click(),
+      cleanup:()=>{if(pictureURLs.delete(src))URL.revokeObjectURL(src)}
+    })
+    const root=modal.querySelector('.photo-view')
+    PreviewArrows.show(modal,root,photos.length,index,show)
+    if(step)PreviewArrows.focus(modal,step)
+  }
+  show(index)
+}
 function pictureSource(file){
-  if(!/^image\/(png|jpeg|webp|gif|bmp)$/i.test(file.mime||file.type)&&!/\.(jpeg|jpg|png|gif|webp|bmp)$/i.test(file.name))return ''
+  if(!isChatImage(file))return ''
   if(file.id)return 'daylog-media://local/'+sessionInfo.generation+'/'+file.id
   const url=URL.createObjectURL(file)
   pictureURLs.add(url)
@@ -49,9 +77,9 @@ function pictureSource(file){
 function fileChip(file,index){
   const src=pictureSource(file),draft=index!==undefined
   const open=src?btn('extraPicture','<img loading="lazy" alt="'+esc(file.name)+'" src="'+esc(src)+'">','file-pill thumb',draft?'#'+index:file.id):
-    draft?'<span class="file-pill">'+icon('paperclip')+'<span class="clip">'+esc(file.name)+'</span><small>'+sizeText(file.size)+'</small></span>':
+    draft?'<span class="file-pill">'+icon('paperclip')+'<span class="clip">'+esc(file.name)+'</span><small>'+sizeText(file.size)+(binaryAttachment(file)?' · 仅名称和大小':'')+'</small></span>':
       btn('saveAttachment',icon('download')+'<span class="clip">'+esc(file.name)+'</span>','file-pill',file.id)
-  return draft?'<span class="pending-file" data-index="'+index+'">'+open+soundPicker(file,index)+'<button title="移除附件" data-do="detach" data-val="'+index+'">'+icon('x')+'</button></span>':open
+  return draft?'<span class="pending-file" title="'+esc(chatDrop.path(file))+'" data-index="'+index+'">'+open+soundPicker(file,index)+'<button title="移除附件" data-do="detach" data-val="'+index+'">'+icon('x')+'</button></span>':open
 }
 function setAttachments(list){
   const input=$('#chatInput')
@@ -97,19 +125,7 @@ async function extraAction(a,v=''){
       changeChatText(input,()=>input.setRangeText('',Number(v),Number(v)+50,'end'))
       return input.focus()
     }
-    case 'extraPicture':{
-      const draft=v.startsWith('#')
-      const file=draft?attached()[Number(v.slice(1))]:workspace.turns.flatMap(t=>t.files).find(f=>f.id===v)
-      const src=pictureSource(file)
-      dialog(file.name,'<div class="picture-frame"><img id="lightbox" alt="'+esc(file.name)+'" src="'+esc(src)+'"></div>',
-        '<button data-photo="extraImageCopy" class="outline">复制图片</button>'+
-        (draft?'<button data-photo="extraImageSave" class="primary">保存 PNG</button>':btn('saveAttachment','另存原图','primary',v)))
-      mountPhoto($('#lightbox'),{
-        file,save:draft?null:()=>modal.querySelector('[data-do="saveAttachment"]').click(),
-        cleanup:()=>{if(pictureURLs.delete(src))URL.revokeObjectURL(src)}
-      })
-      return
-    }
+    case 'extraPicture':return openChatPicture(v)
     default:return workAction(a,v)
   }
 }
@@ -127,7 +143,7 @@ async function goalDialog(text){
     <label>验收标准<input id="goalCriteria" maxlength="800" placeholder="例如通过全部测试，附测试输出。留空则按目标验收"></label>
     <label>独立验收模型<select id="goalJudge">${modelOptions()}</select></label>
     <div class="goal-grid"><label>未通过时<select id="goalMinutes"><option value="0">立即返工</option><option value="5">间隔 5 分钟</option><option value="15">间隔 15 分钟</option><option value="60">每小时</option><option value="1440">每天</option><option value="10080">每周</option></select></label>
-    <label>最多执行轮数<input id="goalLimit" type="number" min="1" max="30" value="3"></label></div>
+    <label>最多执行轮数（1–1000）<input id="goalLimit" type="number" min="1" max="1000" value="3"></label></div>
     <p id="goalHint" class="sub"></p></div>`,btn('extraCreate','授权并开始','primary'))
   $('#goalPath').dataset.project=info.project||''
   $('#goalRoute').onchange=()=>{
@@ -137,7 +153,7 @@ async function goalDialog(text){
     $('#goalEngine').hidden=api
     $('#goalEngine').readOnly=['auto','chain'].includes(route)
     $('#goalEngine').value=info.providers[route]?.[1]||''
-    $('#goalHint').textContent=(api?'执行模型只处理文字。':'T3 成员可修改项目、运行命令和调用外部服务。')+'每轮把目标、验收标准和回执交给验收模型，云端可能计费。通过或达到上限即结束，审批和异常暂停等待核对。'
+    $('#goalHint').textContent=(api?'执行模型只处理文字。':'T3 成员可修改项目、运行命令和调用外部服务。')+'每轮执行和验收均可能计费。验收模型会收到目标、验收标准和回执。通过或达到上限即结束，审批和异常暂停等待核对。'
   }
   $('#goalRoute').onchange()
 }

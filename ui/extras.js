@@ -12,7 +12,7 @@ function disposeDrafts(){
 }
 function noteEditor(){
   disposeDrafts()
-  dialog('新建随手记',`<input id="title" placeholder="记录一件完成的事" maxlength="500">
+  dialog('新建随手记',`<input id="title" aria-label="随手记标题" placeholder="记录一件完成的事" maxlength="500">
     <textarea id="body" placeholder="补充详情（可选）" maxlength="1500"></textarea>
     <div id="drop"><input hidden type="file" multiple id="files">
     ${btn('pickMedia',icon('paperclip')+'添加附件','outline')} <span class="sub">文件与图片 ≤ 500 MB，视频 ≤ 1 GB</span></div>
@@ -44,7 +44,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('dragover',e=>e.preventDefault())
 document.addEventListener('drop',e=>{
   e.preventDefault()
-  if(view==='chat'&&!modal.open){attach(e.dataTransfer.files);return}
+  if(view==='chat'&&!modal.open){chatDrop.consume(e.dataTransfer).catch(fail);return}
   if(!modal.open&&!sessionInfo?.locked&&state&&!moving&&!switching&&e.dataTransfer.files.length)noteEditor()
   addFiles(e.dataTransfer.files)
 })
@@ -64,7 +64,7 @@ document.addEventListener('close',e=>{
 async function saveWithFiles(){
   if(saving)return
   const title=$('#title').value.trim()||drafts[0]?.file.name
-  if(!title)throw Error('请填写标题或添加附件')
+  if(!title){$('#title').focus();throw Error('请填写标题或添加附件')}
   const attachments=[],detail=$('#body').value,progress=$('#progress')
   saving=true
   try{
@@ -187,7 +187,7 @@ function periodPicker(){
   if(unit==='custom')return units+btn('unit',custom.amount+' '+durationUnits[custom.scale]+icon('chevron-down'),'outline','custom')+
     '<span class="sub">'+esc(data.period.label)+'</span>'+btn('periodNow',icon('refresh-cw')+'更新至现在','link')
   const hours=unit==='hour'?'<select id="hour" aria-label="小时">'+Array.from({length:24},(_,i)=>'<option value="'+i+'" '+(i===hour?'selected':'')+'>'+pad(i)+':00</option>').join('')+'</select>':''
-  return units+'<div class="dates">'+btn('shift',icon('chevron-left'),'','-1')+'<input type="date" id="date" aria-label="选择日期" value="'+date+'">'+hours+btn('shift',icon('chevron-right'),'','1')+'</div>'
+  return units+'<div class="dates">'+actionIcon('shift','chevron-left','上一时段','-1')+'<input type="date" id="date" aria-label="选择日期" value="'+date+'">'+hours+actionIcon('shift','chevron-right','下一时段','1')+'</div>'
 }
 function modelPanel(){
   const r=data.report,ai=generated.get(r.signature)
@@ -263,6 +263,8 @@ function editApi(id){
   $('#secret').focus()
 }
 function modelSettings(add=false,mode=engine.mode){
+  // The summary rules editor cannot connect a chat model.
+  if(!add&&view==='chat'&&mode==='rules')mode=profilesCache[0]?.mode||'local'
   if(activeChat())return notify('请先停止当前回复')
   dialog(add?'添加 API 模型':'模型设置','<div class="seg engine-tabs">'+Object.entries(engineNames).map(([k,v])=>btn('engineTab',v,k===engine.mode?'sel':'',k)).join('')+'</div><div id="modelForm"></div>',btn('testModel','测试连接','outline')+btn('saveModel','保存设置','primary'))
 
@@ -303,7 +305,7 @@ function engineTab(mode,adding=false){
     ${btn('listModels','读取模型','outline')}</div></label>
     <datalist id="modelNames"></datalist>
     <label class="audio-option"><input type="checkbox" id="modelAudio" ${prev.audio?'checked':''}> 支持音频输入 <small>仅适用于支持 input_audio 的模型，附件仍需单独选择</small></label>
-    <p class="sub">${local?'先按指南启动 '+btn("modelGuide","Ollama","guide","ollama")+' 或 '+btn("modelGuide","LM Studio","guide","studio")+'，加载本机模型后点击「读取模型」。默认端口分别为 11434 和 1234。':'输入密钥后读取模型，或直接填入支持对话的模型 ID。密钥在本机加密保存。生成总结会发送代表记录和随手记节选，可能产生费用。'} 测试只发送固定问候。${adding?'添加后保留其他模型。':'保存相同模型可更新密钥。'}</p>`
+    <p class="sub">${local?'先按指南启动 '+btn("modelGuide","Ollama","guide","ollama")+' 或 '+btn("modelGuide","LM Studio","guide","studio")+'，加载本机模型后点击「读取模型」。默认端口分别为 11434 和 1234。':'输入密钥后读取模型，或直接填入支持对话的模型 ID。密钥在本机加密保存。生成总结会发送代表记录和随手记节选，可能产生费用。'} 测试只发送固定问候。${local?'保存后切换至本地模型。':adding?'添加后保留其他模型。':'保存相同模型可更新密钥。'}</p>`
   if(mode!=='rules'){
     const resetList=()=>{
       $('#modelNames').replaceChildren()

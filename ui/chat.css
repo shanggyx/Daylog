@@ -194,3 +194,20 @@ dialog:has(.goal-form) .actions{position:sticky;bottom:-18px;background:var(--su
 .audio-option input{width:auto}
 .audio-option small{color:var(--muted)}
 @media(max-width:1060px){.conversation-bar{padding-inline:10px;gap:3px}.conversation-bar .tiny{padding-inline:5px}}
+
+/* Preserve a single primary action in the empty composer. */
+.model-off{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.model-off svg{width:15px;height:15px}
+.chat-head .bar{margin-bottom:14px}
+.threads.card,.conversation.card{box-shadow:none}
+.threads.card [data-do=newChat]{color:var(--ink);border-color:var(--line);background:var(--soft)}
+.threads.card [data-do=newChat]:hover{background:var(--tint)}
+.threads.card [data-do=newChat] svg{color:var(--mark)}
+.chat-empty .flex:empty{display:none}
+.chat-empty h2{letter-spacing:.01em;font-weight:600;font-size:22px}
+.chat-empty .spark{width:40px;height:40px;background:none;margin-bottom:10px}
+.chat-empty p{font-size:14px;line-height:1.65}
+.composer{background:var(--surface);border-radius:17px;box-shadow:0 3px 12px #00000006}
+.composer:focus-within{border-color:var(--mark);box-shadow:0 0 0 2px var(--tint)}
+.composer .send-group .primary:not(.local-launch){border-radius:18px;background:var(--ink);color:var(--surface);padding-inline:16px}
+.composer .send-group .primary:not(.local-launch):hover{background:color-mix(in srgb,var(--ink) 86%,var(--surface))}

@@ -57,6 +57,25 @@ const apiLabel=value=>{try{const [,url,name]=JSON.parse(value);return name+' · 
 function apiOptions(value){
   return profilesCache.map(p=>'<option value="'+esc(modelKey(p))+'" '+(modelKey(p)===value?'selected':'')+'>'+esc(apiLabel(modelKey(p)))+'</option>').join('')
 }
+// Drafts are neither sent to a model nor stored by this planner.
+function localGuide(){
+  if(jobRoute!=='auto'||!jobDraft.trim())return null
+  return TaskRouting.plan(jobDraft,!!intentKey())
+}
+function localGuidePanel(guide){
+  if(['recap','shelf'].includes(guide.route)){
+    const recap=guide.route==='recap',label=recap?'工作回顾':guide.organize.title
+    return routeTabs()+'<div class="desk-info">'+icon(recap?'calendar-days':'folder-open')+'<div><b>'+esc(label)+'</b><span>仅本机</span><p>'+esc(guide.message)+'</p></div></div>'+
+      '<div class="flex submit-line">'+btn('voice',icon('mic')+'语音输入','outline','task')+grow+btn('jobSubmit',esc(label),'primary')+'</div>'
+  }
+  const libraryRoute=guide.route==='library',question=guide.route==='api'
+  const title=libraryRoute?'本机资料':question?'文字问答':'等待补充'
+  const action=libraryRoute?btn('jobSubmit',icon('search')+'查本机资料','primary'):
+    question?btn('jobRoute','选择文字模型','outline','api'):guide.source==='guard'?btn('jobEdit','继续编辑','outline'):btn('jobSubmit','选择用途','outline')
+  return routeTabs()+'<div class="desk-info">'+icon(libraryRoute?'book-open':question?'message-circle':'help-circle')+
+    '<div><b>'+title+'</b><span>尚未执行</span><p role="status">'+esc(guide.message)+'</p></div></div>'+
+    '<div class="flex submit-line">'+btn('voice',icon('mic')+'语音输入','outline','task')+grow+action+'</div>'
+}
 function currentIntent(){
   if(jobRoute==='desktop')return desktopIntent(jobDraft,true)
   if(jobRoute!=='auto')return null
@@ -105,10 +124,13 @@ function matchRows(j){
 }
 function routeOptions(){
   if(approval)return approvalPanel()
+  if(clarifyDraft!==null&&clarifyDraft===jobDraft&&jobRoute==='auto')return clarificationCard()
   const notice=intentNotice?'<p class="job-note" role="alert">'+esc(intentNotice)+'</p>':''
   return notice+composerOptions()
 }
 function composerOptions(){
+  const guide=localGuide()
+  if(guide&&['api','library','clarify','shelf','recap'].includes(guide.route))return localGuidePanel(guide)
   if(needsModel())return identifyPanel()
   if(localMode())return localOptions()
   const actual=jobRoute
@@ -116,10 +138,10 @@ function composerOptions(){
   if(!profilesCache.some(p=>modelKey(p)===jobReview))jobReview=''
   if(api&&!profilesCache.some(p=>modelKey(p)===jobModel))jobModel=profilesCache.length?modelKey(profilesCache[0]):''
   const model=api?(profilesCache.length?'<select id="jobModel">'+apiOptions(jobModel)+'</select>':btn('modelSettings','先配置模型','outline')):
-    auto?'<span class="route-auto">Router Lab V2</span>':'<input id="jobModel" maxlength="160" value="'+esc(jobModel||workspace.providers[jobRoute][1])+'">'
+    auto?'<span class="route-auto">T3 · 自动分流</span>':'<input id="jobModel" maxlength="160" value="'+esc(jobModel||workspace.providers[jobRoute][1])+'">'
   const selection=api?'':btn('jobProject',icon('folder-open')+'<span class="clip">'+esc(workspace.project||'选择工程任务的 T3 项目')+'</span>'+icon('chevron-down'),'outline project-path')
   const extraReview=jobRoute==='auto'?'':'<label>附加复核<select id="jobReview"><option value="">不追加复核</option>'+apiOptions(jobReview)+'</select></label>'
-  const intro=api?'将任务文字发给选定模型。模型不能操作项目文件。':jobRoute==='chain'?'方案 → 执行 → 独立验收，前序结果会在成员之间共享。':auto?'由 T3 根据任务类型、复杂度和可用额度选择执行者。':'直接交给指定 T3 成员及模型。'
+  const intro=api?'将任务文字发给选定模型。模型不能操作项目文件。':jobRoute==='chain'?'方案 → 执行 → 独立验收，前序结果会在成员之间共享。':auto?'先在本机识别任务。确认后，T3 分流适配器按角色、额度和可用状态分配工程任务。':'直接交给指定 T3 成员及模型。'
   return routeTabs()+
     '<p class="route-intro">'+intro+'</p>'+selection+
     '<div class="job-options"><label>执行模型'+model+'</label>'+extraReview+'</div>'+
@@ -128,8 +150,8 @@ function composerOptions(){
 }
 function centerView(){
   const online=workspace.installed&&workspace.router
-  return heading('任务中心',btn('extraBrowse',icon('folder-open')+'预览文件','outline')+btn('extraGoal',icon('target')+'持续目标','outline')+'<span class="bridge '+(online?'ready':'')+'">'+(online?'T3 路由已配置':workspace.installed?'未启用 Router Lab':'未检测到 T3')+'</span>'+btn('modelSettings',icon('settings-2')+'模型设置','outline'))+
-  '<div id="goals">'+goalRows()+'</div><section class="card task-form"><div class="flex"><h2>新任务</h2>'+grow+'<span class="sub" id="jobChars">'+jobDraft.length+' / 6000</span></div>'+
+  return heading('任务中心',btn('extraBrowse',icon('folder-open')+'预览文件','outline')+btn('extraGoal',icon('target')+'持续目标','outline')+'<span class="bridge '+(online?'ready':'')+'">'+(online?'T3 路由已配置':workspace.installed?'未启用 T3 路由':'未检测到 T3')+'</span>'+btn('modelSettings',icon('settings-2')+'模型设置','outline'))+
+  '<div id="goals">'+goalRows()+'</div><section class="card task-form"><div class="flex"><h2>新任务</h2>'+grow+'<button type="button" id="textConsult" class="outline" title="只发送选定文字，可手选执行器">单次问答</button><span class="sub" id="jobChars">'+jobDraft.length+' / 6000</span></div>'+
   '<textarea id="jobText" maxlength="6000" placeholder="输入要委派的任务，例如「打开微信群聊 课程讨论群」或「打开飞书和豆包」">'+esc(jobDraft)+'</textarea>'+shortcuts()+'<div id="routeOptions">'+routeOptions()+'</div></section>'+
   '<div class="section flex"><h2>委派记录</h2><span class="count" id="jobTotal"></span>'+grow+btn('jobRefresh',icon('refresh-cw')+'刷新','link')+'</div><section id="jobList"></section>'
 }
@@ -247,10 +269,15 @@ async function centerAction(a,v){
       }finally{submitting=false}
       return
     }
+    case 'jobPurpose':return purposeChoice(v)
+    case 'jobEdit':return $('#jobText').focus()
     case 'jobRoute':clearSuggestion();jobRoute=v;jobModel='';jobReview='';return paintOptions()
     case 'jobProject':{
       const folder=await call('jobProject')
-      if(folder&&view==='center'){workspace.project=folder;paintOptions()}return
+      if(folder&&view==='center'){
+        if(folder!==workspace.project&&approval){clearSuggestion();notify('目标项目已更换，请重新核对任务。')}
+        workspace.project=folder;paintOptions()
+      }return
     }
     case 'jobRefresh':return refreshJobs()
     case 'jobOpen':return call('jobOpen',v)
@@ -262,7 +289,19 @@ async function centerAction(a,v){
       jobDraft=j.text;jobRoute=j.route;jobModel=j.route==='desktop'?'':j.model;jobReview=j.review||''
       await render();$('#jobText').focus();return
     }
-    case 'jobPreview':case 'jobSubmit':case 'jobApprove':return sendTask(a)
+    case 'jobClarify':{
+      if(!approval)return
+      const note=$('#approveNote')?.value.trim()
+      if(!note)return $('#approveNote')?.focus()
+      const next=jobDraft.trimEnd()+'\n补充要求：'+note
+      if(next.length>6000)return notify('补充后超过 6000 字，请缩短。')
+      const field=$('#jobText')
+      field.value=next
+      field.dispatchEvent(new Event('input',{bubbles:true}))
+      field.focus()
+      return notify('已更新草稿，旧授权失效。尚未发送。')
+    }
+    case 'jobPreview':case 'jobSubmit':case 'jobApprove':case 'jobSafePreview':return sendTask(a)
   }
 }
 

@@ -159,20 +159,20 @@ function chatView(){
   const current=active?.id||''
   const waiting=activeChat()?.id===current
   const ready=engine.mode!=='rules'
-  return `<div class="chat-head">${heading('AI 对话',modelChooser())}</div>
+  return `<div class="chat-head">${heading('AI 对话',ready||profilesCache.length?modelChooser():'<span class="model-off">'+icon('unplug')+'未连接模型</span>')}</div>
   <div class="chat-layout">
     <div class="threads card">
-      ${btn('newChat',newChatLabel(),'primary')}
+      ${btn('newChat',newChatLabel(),'outline')}
       <input type="search" id="threadSearch" placeholder="搜索对话" value="${esc(chatSearch)}">
       <div class="thread-list">${threadRows(threads,current)}</div><p class="sub no-threads" hidden>没有匹配的对话</p>
     </div>
     <div class="splitter" data-panel="threads" aria-valuemin="164" aria-valuemax="420" aria-valuenow="${panelSizes.threads||Math.round(Math.max(165,Math.min(258,innerWidth*.17)))}" role="separator" aria-label="会话栏宽度" aria-orientation="vertical" tabindex="0" title="拖动调整宽度，双击恢复"></div>
     <section class="conversation card">
-    <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${active?actionIcon('extraCopyThread','link','复制会话链接',current):''}${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
+    <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${active?actionIcon('extraCopyThread','link','复制会话链接',current):''}${btn('library',icon('book-open')+'资料问答','tiny')}${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
     <div class="messages">${(waiting&&activeChat().before?turns.filter(t=>t.num<activeChat().before):turns).map(turnMarkup).join('')}
     ${waiting?'<div class="ask"><div class="question">'+esc(activeChat().question)+'</div><div class="turn-actions pending-time">'+messageTime(activeChat().sentAt,'发送')+'</div></div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">'+(activeChat().copyPreview?'拾光本机 · 用户工具':'正在准备回复')+'</span></div><div id="streamText" class="answer">'+(copyPreviewMarkup(activeChat())||esc(activeChat().partial))+'</div></div>':''}
-    ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可以问工作进展，也可以拖入文档、图片、音频或视频。':'连接本地模型或云端 API，开始第一段对话。'}</p>
-    <div class="flex">${ready?btn('suggest','今天做了什么？','outline','today')+btn('suggest','拆解任务','outline','plan')+btn('suggest','添加工具','outline','tool'):btn('modelSettings',icon('settings-2')+'配置模型','outline')}</div></div>`:''}
+    ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可问「toolkit.txt 里有什么？」或拖入文件、文件夹、链接和会话。':'试试直接问「toolkit.txt 里有什么？」或用 /资料 查找本机内容。'}</p>
+    <div class="flex">${ready?btn('suggest','今天做了什么？','outline','today')+btn('suggest','拆解任务','outline','plan')+btn('suggest','添加工具','outline','tool'):''}</div></div>`:''}
     </div>
     <div id="chatQueue" aria-label="消息队列">${queueMarkup(current)}</div>
     <div class="composer">

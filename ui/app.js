@@ -45,9 +45,15 @@ modal.addEventListener('close',()=>{
   if(!modal.open&&secret)secret.value=''
 })
 function dialog(title,content,actions=''){
+  // The top layer owns feedback while open. Do not leave a fragment of the
+  // previous page's toast behind the modal or let it reappear on dismissal.
+  const previous=$('#toast')
+  clearTimeout(previous.timer)
+  previous.textContent=''
   stopOriginal()
   disposePhotos()
-  modal.innerHTML=`<div class="cardhead"><h2>${esc(title)}</h2>${grow}${btn('dismiss',icon('x'))}</div>${content}<div class="message"></div><div class="actions">${actions}</div>`
+  modal.innerHTML=`<div class="cardhead"><h2 id="modalHeading">${esc(title)}</h2>${grow}${actionIcon('dismiss','x','关闭对话框')}</div>${content}<div class="message" role="status"></div><div class="actions">${actions}</div>`
+  modal.setAttribute('aria-labelledby','modalHeading')
   if(!modal.open)modal.showModal()
   draw()
 }
@@ -58,7 +64,7 @@ function sidebar(){
     ${grow}
     ${btn('nav',icon('settings-2')+'设置',view==='settings'?'active':'','settings')}
     ${btn('nav',icon('history')+'更新日志<kbd>v'+releases[0].version+'</kbd>',view==='releases'?'active':'','releases')}
-    <div class="local">${badge('','hard-drive','#54866a')}<div><b>本地存储</b><div class="sub">仅保存在这台设备</div></div></div>`
+    <div class="local">${badge('','hard-drive','#54866a')}<div><b>本地存储</b><div class="sub">日记库与附件</div></div></div>`
   $('#mode').replaceChildren()
 }
 function dates(){return periodPicker()}
@@ -115,7 +121,7 @@ function reports(){
       <p class="sub section">按本地自然日统计，周一为每周第一天。每个来源展示最近 ${r.titlesPerSource} 个不同标题。</p>`
 }
 function toolkit(){
-  const all=[['transfer','移动文件夹','folder-input','指定位置，由 Windows 完成移动'],['startup','开机自启','power','选择登录时启动的应用'],...state.tools]
+  const all=[['localShelf','整理文件','folder-open','按类型、月份或格式分组，支持撤销与可恢复移除'],['localRecap','工作回顾','calendar-days','选取时间和记录，生成本机摘要'],['transfer','移动文件夹','folder-input','指定位置，由 Windows 完成移动'],['startup','开机自启','power','选择登录时启动的应用'],...state.tools]
   return toolManager()+'<div class="toolgrid">'+all.map(([id,t,i,d],n)=>btn('tool',badge('',i,['#ed682e','#528ae1','#349780','#9462d3'][n%4])+`<div class="grow"><h3>${esc(t)}</h3><div class="sub">${d}</div></div>`,'card',id)).join('')+'</div>'
 }
 const past=[],future=[]
@@ -217,6 +223,9 @@ function startupDialog(items){
   dialog('开机自启',`<p class="muted">当前 Windows 用户登录时运行。只管理通过拾光添加的程序。</p>${items.map(a=>`<div class="line"><div class="grow"><p class="prose">${esc(a.target)}</p>${a.exists?'':'<span class="danger">文件已失效</span>'}</div>${btn('removeAuto','移除','outline',a.target)}</div>`).join('')||empty('尚未添加启动应用')}`,btn('extendBuiltin','编排自启清单','link','startup')+grow+btn('addAuto',icon('plus')+'选择应用','primary'))
 }
 async function act(a,v){
+  if(a==='library')return library.open()
+  if(a==='localRecap')return localReview.open({},view==='chat'?'chat':'')
+  if(a==='localShelf'||a==='localRemove')return FileShelf.open({mode:a==='localRemove'?'trash':'type'})
   if(a.startsWith('extra')){
     if(voiceSession)voiceSession.cancel()
     return extraAction(a,v)
@@ -433,6 +442,7 @@ async function act(a,v){
     case 'loadToolFile':return loadToolFile()
     case 'saveToolResult':return saveToolResult()
     case 'tool':{
+      if(v==='localShelf'||v==='localRecap')return act(v)
       const p=state.plugins.find(p=>p.id===v)
       if(p&&!state.sources[v]?.enabled)return notify('请先在工具箱启用该工具')
       if(p?.adapter==='workflow')return workflowRunDialog(p)

@@ -806,7 +806,13 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await request('chatDelete',{id:created})
     await request('uninstall',{id:custom.id})
     await js("threadId='';render()")
+    const beforeRecap=messages.length
     await js('document.querySelector("#chatInput").value="我今天做了什么？"')
+    await click('sendChat')
+    await until('$("#recapRows")?.textContent.includes("实时更新验证")')
+    assert.equal(messages.length,beforeRecap)
+    await click('dismiss')
+    await js('$("#chatTarget").value="history";$("#chatTarget").dispatchEvent(new Event("change",{bubbles:true}))')
     await click('sendChat')
     await until('document.querySelector("[data-do=copyReply]") && document.querySelector(".answer")?.textContent.includes("接口验证成功")')
     assert.ok(JSON.stringify(messages.at(-1)).includes('实时更新验证'))

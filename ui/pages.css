@@ -66,6 +66,10 @@
 .permission-card>p{font-size:12px;margin:0 18px 9px;overflow-wrap:anywhere;color:var(--muted);user-select:text}
 .permit-foot{border-top:1px solid var(--line);margin-top:5px;padding:11px 17px;background:color-mix(in srgb,var(--soft) 56%,transparent)}
 .permit-foot p{font-size:12px;color:var(--muted)}
+.permit-answers,.permit-custom{display:flex;gap:8px;align-items:center;margin:10px 18px;flex-wrap:wrap}
+.permit-answers button{white-space:normal;text-align:left;min-height:36px}
+.permit-custom{padding:10px 18px;margin:0;gap:10px;border-top:1px solid var(--line);background:var(--soft)}
+.permit-custom input{min-width:135px;flex:1;color:var(--text);background:var(--surface);padding:8px 10px;border:1px solid var(--line);border-radius:8px}
 .preview-flow{display:flex;align-items:center;gap:10px;padding-top:10px;font-size:13px}
 .preview-flow>svg:first-child{color:var(--mark)}
 .preview-flow small{color:var(--muted);white-space:nowrap}
