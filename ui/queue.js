@@ -297,7 +297,7 @@ async function runChat(id,item,revision){
         saveChatDraft(id,item.draft)
         chatTarget=item.target
       }else{
-        item.held=job.cancelled?'已中断':'发送失败'
+        item.held=job.cancelled?'已中断':job.decision==='decline'?'已取消发送':'发送失败'
         setPending(id,[...list,item])
         persistOrder(id,pendingChats(id))
       }

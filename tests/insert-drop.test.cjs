@@ -62,7 +62,7 @@ test('dragging a thread exports a local reference without its title or messages'
   const transfer={setData:(type,value)=>data.set(type,value)}
   ctx.document.closest=()=>({dataset:{val:id}})
   ctx.document.dispatchEvent(Object.assign(new Event('dragstart'),{dataTransfer:transfer}))
-  assert.equal(transfer.effectAllowed,'copy')
+  assert.equal(transfer.effectAllowed,'copyMove')
   assert.equal(data.get('text/uri-list'),link)
   assert.equal(data.get('text/plain'),link)
 })

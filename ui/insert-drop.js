@@ -168,21 +168,93 @@ const chatDrop=(()=>{
   function highlight(on){
     $('.composer')?.classList.toggle('drop-active',on)
   }
+  let sourceId='',generation,marked,busy=false
+  const threadButton='.thread-row [data-do="selectThread"]'
+  function clearMark(){
+    marked?.classList.remove('move-before','move-after')
+    marked=null
+  }
+  function endDrag(){clearMark();sourceId='';highlight(false)}
+  function sameGroup(id,target){
+    const a=workspace.threads.find(t=>t.id===id),b=workspace.threads.find(t=>t.id===target)
+    return a&&b&&a.pinned===b.pinned
+  }
+  async function move(id,target,after,focus=false){
+    if(busy||id===target||!sameGroup(id,target))return
+    busy=true
+    const account=sessionInfo.generation
+    try{
+      await call('chatMove',{id,target,after})
+      if(sessionInfo?.generation!==account||view!=='chat')return
+      titleRevision++
+      const threads=await currentThreads()
+      const list=$('.thread-list')
+      if(sessionInfo?.generation!==account||view!=='chat'||!list)return
+      workspace.threads=threads
+      const scroll=list.scrollTop
+      list.innerHTML=threadRows(threads,threadId)
+      filterThreads()
+      list.scrollTop=scroll
+      if(focus)list.querySelector('[data-val="'+id+'"]')?.focus()
+    }finally{busy=false}
+  }
+  function placement(event){
+    const row=event.target.closest('.thread-row')
+    const target=row?.querySelector('[data-do="selectThread"]')?.dataset.val
+    if(!target||target===sourceId||!sameGroup(sourceId,target))return
+    const rect=row.getBoundingClientRect()
+    return {row,target,after:event.clientY>=rect.top+rect.height/2}
+  }
+  function active(){return view==='chat'&&!modal.open&&!sessionInfo?.locked&&state&&!moving&&!switching}
+  async function drop(event){
+    const id=sourceId
+    if(!id)return consume(event.dataTransfer)
+    const spot=placement(event)
+    endDrag()
+    if(!active()||generation!==sessionInfo.generation)return
+    if(spot)return move(id,spot.target,spot.after)
+    if(event.target.closest('.composer'))return consume(event.dataTransfer)
+  }
+  document.addEventListener('keydown',event=>{
+    if(!event.altKey||!['ArrowUp','ArrowDown'].includes(event.key)||!active())return
+    const button=event.target.closest(threadButton)
+    if(!button)return
+    event.preventDefault()
+    const rows=[...document.querySelectorAll('.thread-row:not([hidden]) [data-do="selectThread"]')]
+    const after=event.key==='ArrowDown',target=rows[rows.indexOf(button)+(after?1:-1)]
+    if(target)move(button.dataset.val,target.dataset.val,after,true).catch(fail)
+  })
   document.addEventListener('dragstart',event=>{
     const source=event.target.closest('.thread-row [data-do="selectThread"]')
-    if(!source||!ready()||!workspace.threads.some(t=>t.id===source.dataset.val))return
+    if(!source)return
+    if(!active()||!workspace.threads.some(t=>t.id===source.dataset.val)){event.preventDefault();return}
+    sourceId=source.dataset.val
+    generation=sessionInfo.generation
     const url='daylog://chat/'+source.dataset.val
     event.dataTransfer.setData('text/uri-list',url)
     event.dataTransfer.setData('text/plain',url)
-    event.dataTransfer.effectAllowed='copy'
+    event.dataTransfer.effectAllowed='copyMove'
   })
   document.addEventListener('dragover',event=>{
+    clearMark()
+    if(sourceId){
+      highlight(false)
+      if(!active()||generation!==sessionInfo.generation)return
+      const spot=placement(event)
+      if(spot){
+        marked=spot.row
+        marked.classList.add(spot.after?'move-after':'move-before')
+        event.dataTransfer.dropEffect='move'
+        return
+      }
+      if(!event.target.closest('.composer')||!ready()){event.dataTransfer.dropEffect='none';return}
+    }
     if(!ready())return
     event.dataTransfer.dropEffect='copy'
     highlight(true)
   })
-  document.addEventListener('dragleave',event=>{if(!event.relatedTarget)highlight(false)})
-  document.addEventListener('dragend',()=>highlight(false))
+  document.addEventListener('dragleave',event=>{if(!event.relatedTarget){clearMark();highlight(false)}})
+  document.addEventListener('dragend',endDrag)
   document.addEventListener('drop',()=>highlight(false))
-  return {consume,links,capture,scan,path:file=>paths.get(file)||file.name}
+  return {drop,consume,links,capture,scan,path:file=>paths.get(file)||file.name}
 })()

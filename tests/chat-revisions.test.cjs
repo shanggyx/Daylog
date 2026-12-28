@@ -22,6 +22,22 @@ function setup(t){
   t.after(()=>{if(store?.db.isOpen)store.db.close();fs.rmSync(root,{recursive:true,force:true})})
   return {file,open,chats:open()}
 }
+test('manual conversation order survives reopen without changing drafts, activity or pins',t=>{
+  const {open,chats}=setup(t)
+  const a=chats.commit(turn),b=chats.commit(turn),c=chats.commit(turn)
+  chats.saveDraft({id:a,text:'preserve me'})
+  const before=chats.list()
+  chats.move({id:a,target:c,after:false})
+  const next=open()
+  assert.deepEqual(next.list(),[before[2],before[0],before[1]])
+  assert.equal(next.draft(a),'preserve me')
+  next.move({id:a,target:b,after:true})
+  assert.deepEqual(next.list(),before)
+  next.pin(a)
+  assert.throws(()=>next.move({id:a,target:b,after:false}),/置顶/)
+  assert.throws(()=>next.move({id:b,target:'gone',after:true}),/变更/)
+  assert.equal(next.list()[0].id,a)
+})
 test('encrypted drafts, pin and title survive reopen, successful send clears only that draft',t=>{
   const {file,open,chats}=setup(t)
   const a=chats.commit(turn),b=chats.commit(turn)

@@ -119,9 +119,25 @@ function releaseView(){
     <h2>${esc(r.title)}</h2>${[['features','新增功能','plus-circle'],['fixes','问题修复','check-circle-2']].map(([key,t,ic])=>'<h3 class="flex">'+icon(ic)+t+'</h3><ul>'+r[key].map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>').join('')}</section>`).join('')+'</div>'
 }
 function providerId(){return JSON.stringify([engine.mode,engine.base,engine.model])}
-function copyPreviewMarkup(job){
-  const p=job.copyPreview
+function processingLabel(job){
+  if(job.preview?.cloud)return job.decision==='approve'?'正在请求模型':'等待你确认'
+  return job.preview?'拾光本机 · 用户工具':job.partial?'正在回复':'正在准备回复'
+}
+function chatApprovalMarkup(job){
+  const p=job.preview
   if(!p)return ''
+  if(p.cloud){
+    if(job.decision)return '<span role="status" class="sub">'+(job.decision==='approve'?'已允许本次发送':'正在取消…')+'</span>'
+    const names=(job.stored||job.files).map(file=>file.name)
+    return `<section class="copy-preview cloud-preview" role="group" aria-label="确认发送资料">
+      <div class="copy-heading">${icon('cloud-upload')}<strong>${esc(p.message)}</strong></div>
+      <dl><dt>模型</dt><dd>${esc(p.model)}</dd><dt>发送至</dt><dd>${esc(p.base)}</dd>
+        ${names.length?'<dt>附件</dt><dd class="approval-files">'+esc(names.join('、'))+'</dd>':''}
+        <dt>随问题发送</dt><dd>${esc(p.scope)}</dd></dl>
+      ${p.excerpt?'<details><summary>查看参考资料节选</summary><div class="approval-detail">'+esc(p.excerpt)+'</div></details>':''}
+      <div class="copy-footer"><span>仅本次有效</span><div>${btn('declineCloud','取消','outline',p.key)}${btn('approveCloud','允许并发送','primary',p.key)}</div></div>
+    </section>`
+  }
   const bytes=p.bytes.toLocaleString('zh-CN')+' 字节'
   const files=p.tree?'<details><summary>'+p.count+' 个文件 · '+bytes+'</summary>'+
     p.examples.map(name=>'<div>'+esc(name)+'</div>').join('')+
@@ -131,30 +147,33 @@ function copyPreviewMarkup(job){
     <dl><dt>从</dt><dd>${esc(p.from)}</dd><dt>到</dt><dd>${esc(p.to)}</dd></dl>
     ${files}
     <div class="copy-footer"><span>保留原件，遇到同名项会停止。</span>
-      ${job.copyDecision?'<span role="status">'+(job.copyDecision==='approve'?'正在复制…':'正在取消…')+'</span>':
+      ${job.decision?'<span role="status">'+(job.decision==='approve'?'正在复制…':'正在取消…')+'</span>':
         '<div>'+btn('declineCopy','取消','outline',p.key)+btn('approveCopy','确认复制','primary',p.key)+'</div>'}
     </div>
   </section>`
 }
-function paintCopyPreview(job){
+function paintChatApproval(job){
   if(view!=='chat'||job!==activeChat()||$('#chatInput')?.dataset.thread!==job.id)return
   const out=$('#streamText')
   if(!out)return
   const box=$('.messages'),stick=box.scrollHeight-box.scrollTop-box.clientHeight<80
-  $('#processing').textContent='拾光本机 · 用户工具'
-  out.innerHTML=copyPreviewMarkup(job)
+  $('#processing').textContent=processingLabel(job)
+  out.innerHTML=chatApprovalMarkup(job)
   draw()
   if(stick)box.scrollTop=box.scrollHeight
 }
-async function decideCopy(key,approved){
+async function decideChatApproval(key,approved){
   const job=activeChat()
-  if(!job||job.cancelled||job.copyDecision||job.copyPreview?.key!==key)return
-  job.copyDecision=approved?'approve':'decline'
-  paintCopyPreview(job)
-  try{await call('decideCopy',{key,token:job.token,approved})}
+  if(!job||job.cancelled||job.decision||job.preview?.key!==key)return
+  job.decision=approved?'approve':'decline'
+  paintSignals()
+  paintChatApproval(job)
+  try{await call('decideApproval',{key,token:job.token,approved})}
   catch(e){
-    job.copyDecision=null
-    paintCopyPreview(job)
+    if(job.preview?.key!==key)return
+    job.decision=null
+    paintSignals()
+    paintChatApproval(job)
     throw e
   }
 }
@@ -174,7 +193,7 @@ function chatView(){
     <section class="conversation card">
     <div class="conversation-bar flex"><h3 class="grow clip">${esc(active?.title||'新对话')}</h3>${active?actionIcon('extraCopyThread','link','复制会话链接',current):''}${btn('library',icon('book-open')+'资料问答','tiny')}${btn('showContext',icon('layers')+'上下文','tiny')}${active?actionIcon('renameChat','pencil','重命名对话')+actionIcon('deleteChat','trash-2','删除对话'):''}</div>
     <div class="messages">${(waiting&&activeChat().before?turns.filter(t=>t.num<activeChat().before):turns).map(turnMarkup).join('')}
-    ${waiting?'<div class="ask"><div class="question">'+esc(activeChat().question)+'</div><div class="turn-actions pending-time">'+messageTime(activeChat().sentAt,'发送')+'</div></div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">'+(activeChat().copyPreview?'拾光本机 · 用户工具':'正在准备回复')+'</span></div><div id="streamText" class="answer">'+(copyPreviewMarkup(activeChat())||esc(activeChat().partial))+'</div></div>':''}
+    ${waiting?'<div class="ask"><div class="question">'+esc(activeChat().question)+'</div><div class="turn-actions pending-time">'+messageTime(activeChat().sentAt,'发送')+'</div></div><div class="response"><div class="assistant-label">'+icon('sparkles')+' <span id="processing">'+processingLabel(activeChat())+'</span></div><div id="streamText" class="answer">'+(chatApprovalMarkup(activeChat())||esc(activeChat().partial))+'</div></div>':''}
     ${!waiting&&!turns.length?`<div class="chat-empty"><span class="spark">${icon('sparkles')}</span><h2>今天想聊点什么？</h2><p>${ready?'可问「toolkit.txt 里有什么？」或拖入文件、文件夹、链接和会话。':'试试直接问「toolkit.txt 里有什么？」或用 /资料 查找本机内容。'}</p>
     <div class="flex">${ready?btn('suggest','今天做了什么？','outline','today')+btn('suggest','拆解任务','outline','plan')+btn('suggest','添加工具','outline','tool'):''}</div></div>`:''}
     </div>
@@ -198,7 +217,8 @@ function syncChatScroll(){
   if(box)box.scrollTop=box.scrollHeight
   filterThreads()
 }
-window.daylog.onDelta(({token,text,titleChanged,title,copyPreview})=>{
+window.daylog.onDelta(({token,text,titleChanged,title,copyPreview,cloudPreview,inlineApproval:prompt})=>{
+  if(prompt)return inlineApproval(prompt)
   if(titleChanged){
     titleRevision++
     if(view!=='chat')return
@@ -219,12 +239,19 @@ window.daylog.onDelta(({token,text,titleChanged,title,copyPreview})=>{
   }
   const job=[...chatJobs.values()].find(r=>r.token===token)
   if(!job)return
-  if(copyPreview){
-    job.copyPreview=copyPreview
-    paintCopyPreview(job)
+  if(copyPreview||cloudPreview){
+    job.preview=cloudPreview?{...cloudPreview,cloud:true}:copyPreview
+    job.decision=null
+    paintSignals()
+    paintChatApproval(job)
     return
   }
   job.partial+=text
+  if(job.preview){
+    job.preview=null
+    paintSignals()
+    paintChatApproval(job)
+  }
   if(job.id!==threadId||view!=='chat'||$('#chatInput')?.dataset.thread!==job.id)return
   const out=$('#streamText')
   if(!out)return

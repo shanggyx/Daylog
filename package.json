@@ -1,7 +1,7 @@
 {
   "name": "daylog-manager",
   "productName": "Daylog",
-  "version": "0.8.49",
+  "version": "0.8.51",
   "private": true,
   "main": "bootstrap.cjs",
   "scripts": {

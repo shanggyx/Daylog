@@ -1,6 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron')
 contextBridge.exposeInMainWorld('daylog',{
-  call:(action,arg,generation)=>ipcRenderer.invoke('daylog',action,arg,generation),
+  call:(action,arg,generation,requestId)=>ipcRenderer.invoke('daylog',action,arg,generation,requestId),
   onLiveChange:fn=>ipcRenderer.on('daylog-live',(_,generation)=>fn(generation)),
   onUpdate:fn=>ipcRenderer.on('daylog-update',(_,status)=>fn(status)),
   onFingerReady:fn=>ipcRenderer.on('daylog-finger-ready',()=>fn()),

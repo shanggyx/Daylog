@@ -1,3 +1,5 @@
+.thread-row.move-before{box-shadow:inset 0 2px var(--mark)}
+.thread-row.move-after{box-shadow:inset 0 -2px var(--mark)}
 .thread-row [draggable=true]:active{cursor:grabbing}
 .composer.drop-active{outline:2px dashed var(--mark);outline-offset:3px;background:var(--tint)}
 dialog:has(#dropRows){width:min(640px,94vw)}

@@ -24,9 +24,11 @@ function signalMarkup(id){
   const unread=(state?.unread||[]).filter(t=>global||t.id===id).length
   const timed=(global?[...chatQueues.values()].flat():pendingChats(id)).some(m=>m.when)
   const running=global?chatJobs.size:activeChat(id)
+  const waiting=job=>job?.preview&&!job.decision
+  const pending=global?[...chatJobs.values()].some(waiting):waiting(running)
   const mark=(type,title,content='')=>'<span class="'+type+'" role="img" aria-label="'+title+'" title="'+title+'">'+content+'</span>'
   return (timed?mark('chat-timed','有定时消息',icon('clock-3')):'')+
-    (running?mark('chat-working','正在生成'):'')+
+    (pending?mark('chat-timed','等待确认',icon('shield-question')):running?mark('chat-working','正在生成'):'')+
     (unread?mark('chat-unread','回复已完成 · '+unread+' 个对话未读'):'')
 }
 function chatSignals(id){

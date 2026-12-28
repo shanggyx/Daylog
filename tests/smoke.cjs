@@ -622,14 +622,18 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       await js('$(".exchange:last-child [data-do=tool]").click()')
       await until('$("#recipeForm select")')
       await js('$("#recipeForm textarea").value="请确认会议时间";$("#recipeForm select").value="轻松"')
-      let askedToSend=false
       const calls=messages.length
-      dialog.showMessageBox=async(_,opts)=>{
-        askedToSend=opts.detail.includes('请确认会议时间')&&opts.detail.includes('轻松')
-        return {response:0}
+      dialog.showMessageBox=async()=>{throw Error('unexpected native approval')}
+      async function inlineDecision(action,fragments,allow){
+        await js('window.testDecision='+action+';void 0')
+        await until('modal.open && $("dialog .inline-approval")')
+        const body=await js('$("dialog .inline-approval").textContent')
+        for(const text of fragments)assert.ok(body.includes(text),text)
+        await js('$("dialog .inline-approval .'+(allow?'primary':'outline')+'").click()')
+        await js('window.testDecision')
+        assert.ok(!await js('!!$(".inline-approval")'))
       }
-      await js('act("runForm","'+rewrite.id+'")')
-      assert.ok(askedToSend)
+      await inlineDecision('act("runForm","'+rewrite.id+'")',['请确认会议时间','轻松'],false)
       assert.equal(messages.length,calls)
       await capture('ai-rewrite')
       await click('dismiss')
@@ -692,26 +696,20 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       await until('$("#output").value==="154"')
       await click('dismiss')
       dialog.showOpenDialog=async(_,opts)=>({filePaths:[opts.properties.includes('openFile')?file:folder]})
-      async function fileRun(tool){
+      async function fileRun(tool,fragments,allow=false){
         await js('act("tool","'+tool.id+'")')
         await js('act("pickToolPath","from")')
         if(['copy','move'].includes(tool.operation))await js('act("pickToolPath","parent")')
-        await js('act("executeFileTool","'+tool.id+'")')
+        const action='act("executeFileTool","'+tool.id+'")'
+        if(fragments)await inlineDecision(action,fragments,allow)
+        else await js(action)
       }
-      let approved=false,asked=0
-      dialog.showMessageBox=async(_,opts)=>{
-        assert.ok(opts.detail.includes(file)&&opts.detail.includes(to))
-        asked++
-        return {response:approved?1:0}
-      }
-      await fileRun(single)
+      await fileRun(single,[file,to])
       assert.ok(!fs.existsSync(to))
       assert.ok(await js('modal.open && $("#edit-from").value && !!$("#edit-parent").value'))
       await capture('run-copy')
       await click('dismiss')
-      approved=true
-      await fileRun(single)
-      assert.equal(asked,2)
+      await fileRun(single,[file,to],true)
       for(const item of [file,to])assert.equal(fs.readFileSync(item,'utf8'),'copy test')
       const source=path.join(copyRoot,'项目 甲')
       fs.mkdirSync(path.join(source,'a','b'),{recursive:true})
@@ -722,8 +720,7 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       await click('dismiss')
       const choices=[source,folder]
       dialog.showOpenDialog=async()=>({filePaths:[choices.shift()]})
-      dialog.showMessageBox=async(_,opts)=>({response:opts.detail.includes(source)&&opts.detail.includes(folder)?1:0})
-      await fileRun(tree)
+      await fileRun(tree,[source,folder],true)
       assert.equal(fs.readFileSync(path.join(folder,'项目 甲','a','b','hello.txt'),'utf8'),'nested')
       await click('editTool',tree.id)
       await until('modal.open && $("#edit-source").value==="folder"')
@@ -768,10 +765,8 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
       assert.equal(await js('$("#edit-from").value'),'')
       await click('saveFileTool',listing.id)
       await until('!modal.open && state.plugins.some(p=>p.operation==="delete")')
-      let askedTrash=false
-      dialog.showMessageBox=async(_,opts)=>{askedTrash=opts.detail.includes(source)&&opts.message.includes('回收站');return {response:0}}
-      await fileRun({...listing,operation:'delete'})
-      assert.ok(askedTrash&&fs.existsSync(source))
+      await fileRun({...listing,operation:'delete'},[source,'回收站'])
+      assert.ok(fs.existsSync(source))
       await click('dismiss')
       await request('uninstall',{id:listing.id})
       const manifest=path.join(copyRoot,'schema.json')
@@ -1416,6 +1411,50 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await until('!document.querySelector("dialog").open && document.querySelector(".engine h3").innerText.includes("integration-test")')
     assert.ok(!JSON.stringify(await request('modelGet')).includes('test-only-not-a-real-key'))
     assert.ok(await js('call("modelRead").then(cfg=>cfg.hasKey && !cfg.secret)'))
+    // Exercise the actual attachment path. No data or credentials leave this process.
+    const originalFetch=globalThis.fetch,posts=[]
+    globalThis.fetch=async(url,options)=>{
+      const body=JSON.parse(options.body)
+      posts.push(body)
+      return Response.json({choices:[{message:{content:'已核对测试附件 [测试链接](https://example.invalid/preview)'}}]})
+    }
+    try{
+      await click('nav','chat')
+      await until('$("#chatInput")')
+      await click('newChat')
+      await until('!threadId && $("#chatInput")?.dataset.thread===""')
+      await js('attach([new File(["本机测试内容"],"会议纪要.txt",{type:"text/plain"})])')
+      await typeChat('请总结这份会议纪要')
+      await click('sendChat')
+      await until('$("#streamText .cloud-preview [data-do=approveCloud]")')
+      const pending=await js('threadId')
+      assert.ok(await js('!modal.open && ["integration-test","https://example.invalid/v1","会议纪要.txt","1 个附件","不含原始音频"].every(x=>$(".cloud-preview").textContent.includes(x))'))
+      await click('selectThread',originalChat)
+      await until('threadId==='+JSON.stringify(originalChat)+' && !$(".cloud-preview")')
+      await click('selectThread',pending)
+      await until('$(".cloud-preview [data-do=declineCloud]")')
+      await capture('cloud-approval')
+      await click('declineCloud')
+      await until('!activeChat() && !$(".cloud-preview") && $("#chatFiles .file-pill") && $("#chatInput").value.includes("会议纪要")')
+      await click('sendChat')
+      await until('$(".cloud-preview")')
+      await click('stopChat')
+      await until('!activeChat() && !$(".cloud-preview") && $("#chatFiles .file-pill")')
+      assert.equal(posts.length,0)
+      await click('sendChat')
+      await until('$(".cloud-preview")')
+      await click('approveCloud')
+      await until('!activeChat() && !$(".cloud-preview") && $(".exchange:last-child .answer")?.textContent.includes("已核对测试附件")')
+      assert.equal(posts.filter(p=>JSON.stringify(p).includes('本机测试内容')).length,1)
+      await js('$(".exchange:last-child .response a").click()')
+      await until('$(".exchange:last-child .response .inline-approval")?.textContent.includes("https://example.invalid/preview")')
+      await js('$(".inline-approval .outline").click()')
+      await until('!$(".inline-approval")')
+      await click('nav','history')
+      await until('$(".history-tabs")')
+      await click('nav','home')
+      await until('$(".engine")')
+    }finally{globalThis.fetch=originalFetch}
     for(const provider of ['gpt','gemini']){
       await click('modelSettings')
       await click('addApi')

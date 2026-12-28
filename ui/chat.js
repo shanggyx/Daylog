@@ -98,7 +98,7 @@ function turnMarkup(t){
 }
 function threadRows(threads,current){
   return threads.map(t=>`<div class="thread-row ${t.id===current?'selected':''}">
-    <button data-do="selectThread" draggable="true" title="${esc(t.title)} · 拖入输入框引用此会话" data-val="${t.id}">
+    <button data-do="selectThread" draggable="true" title="${esc(t.title)} · 拖动排序或按 Alt + ↑ / ↓ · 拖入输入框引用" data-val="${t.id}">
       ${icon(t.pinned?'pin':'message-square')}<span class="clip">${esc(t.title)}</span>${pendingChats(t.id).some(item=>!item.when)?'<small>队列 '+pendingChats(t.id).filter(item=>!item.when).length+'</small>':unsavedDrafts.has(t.id)?'<small>未保存</small>':t.hasDraft?'<small>草稿</small>':''}${chatSignals(t.id)}
     </button>${actionIcon('extraCopyThread','link','复制会话链接',t.id,'thread-copy')}${actionIcon('pinThread',t.pinned?'pin-off':'pin',t.pinned?'取消置顶':'置顶对话',t.id,'pin')}
   </div>`).join('')||'<div class="empty">暂无对话</div>'

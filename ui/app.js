@@ -27,10 +27,56 @@ function setPeriod(changes){
   }
 }
 const filters={all:true,q:'',source:'',exact:false,page:0,included:false}
-async function call(action,arg){
-  const result=await window.daylog.call(action,arg,sessionInfo?.generation)
-  if(result.error)throw Error(result.error)
-  return result.data
+const approvalHosts=new Map()
+async function call(action,arg,anchor){
+  // A delayed preview belongs to the screen that started the request.
+  const id=crypto.randomUUID()
+  const host={anchor:anchor||(modal.open?$('#modalHeading'):main.firstElementChild)}
+  approvalHosts.set(id,host)
+  try{
+    const result=await window.daylog.call(action,arg,sessionInfo?.generation,id)
+    if(result.error)throw Error(result.error)
+    return result.data
+  }finally{
+    host.clear?.()
+    approvalHosts.delete(id)
+  }
+}
+function inlineApproval({requestId:token,key,message,detail}){
+  const host=approvalHosts.get(token),anchor=host?.anchor
+  const answer=approved=>call('decideApproval',{token,key,approved}).catch(fail)
+  const inDialog=anchor?.closest('dialog')
+  if(!anchor?.isConnected||(inDialog&&!inDialog.open)||host.clear)return answer(false)
+  const card=document.createElement('section')
+  card.className='copy-preview inline-approval'
+  card.setAttribute('role','group')
+  card.setAttribute('aria-label',message)
+  card.innerHTML='<div class="copy-heading">'+icon('shield-check')+'<strong>'+esc(message)+'</strong></div>'+
+    '<div class="approval-detail">'+esc(detail)+'</div>'+
+    '<div class="copy-footer"><div><button type="button" class="outline">取消</button>'+
+    '<button type="button" class="primary">确认</button></div></div>'
+  const observer=new MutationObserver(()=>{
+    if(!anchor.isConnected||!card.isConnected||(inDialog&&!inDialog.open))decide(false)
+  })
+  const clear=host.clear=()=>{
+    observer.disconnect()
+    card.remove()
+    delete host.clear
+  }
+  function decide(value){
+    if(host.clear!==clear)return
+    clear()
+    answer(value)
+  }
+  card.querySelector('.outline').onclick=()=>decide(false)
+  card.querySelector('.primary').onclick=()=>decide(true)
+  const response=anchor.closest('.response')
+  if(response)response.append(card)
+  else if(inDialog)inDialog.querySelector(':scope > .actions').before(card)
+  else anchor.prepend(card)
+  observer.observe(inDialog||main,{childList:true,subtree:true,attributes:true,attributeFilter:['open']})
+  draw()
+  card.scrollIntoView({block:'nearest'})
 }
 function notify(message){
   const el=modal.open?modal.querySelector('.message'):$('#toast')
@@ -436,7 +482,7 @@ async function act(a,v){
       break
     }
     case 'generate':return generateSummary()
-    case 'approveCopy':case 'declineCopy':return decideCopy(v,a==='approveCopy')
+    case 'approveCopy':case 'declineCopy':case 'approveCloud':case 'declineCloud':return decideChatApproval(v,a.startsWith('approve'))
     case 'cancelModel':stopModels();updatePanel();return
     case 'liveToggle':
       if(liveBudget){stopModels();updatePanel();return}

@@ -151,7 +151,7 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('.formatted a')
   if(!a)return
   e.preventDefault()
-  if(a.href)call('chatLink',a.href).catch(fail)
+  if(a.href)call('chatLink',a.href,a).catch(fail)
 })
 const formatOptions=[
   ['heading','heading-2','标题'],['bold','bold','加粗'],['italic','italic','斜体'],['quote','quote','引用'],

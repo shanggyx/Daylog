@@ -137,7 +137,7 @@ const localLibrary=require('./lib/library.cjs').library({
 })
 const textSession=new (require('./lib/assist-session.cjs').TextSession)()
 const diskAnalysis=require('./lib/disk-analysis.cjs').createDiskAnalysis({dialog,window:()=>win})
-function detach(){diskAnalysis.stop();textSession.stop();localLibrary.clear();models.stopTitles();originals.clear();alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
+function detach(){approvals.cancelAll();diskAnalysis.stop();textSession.stop();localLibrary.clear();models.stopTitles();originals.clear();alerts.clear();hub?.close();hub=null;connection=null;removal=null;allowAudioUntil=0}
 app.on('before-quit',()=>{require('./lib/workbench.cjs').stopPython();detach()})
 let viewer
 let toolSession
@@ -211,8 +211,17 @@ function postRequest(action,arg){
 async function pick(title,folder=false,ext='json',defaultPath=undefined) {
   return (await dialog.showOpenDialog(win,{title,defaultPath,properties:[folder?'openDirectory':'openFile'],filters:folder?[]:[{name:ext,extensions:[ext]}]})).filePaths[0]
 }
-async function confirm(message,detail) {
-  return (await dialog.showMessageBox(win,{type:'question',buttons:['取消','确认'],defaultId:0,cancelId:0,message,detail})).response===1
+const approvals=new (require('./lib/copy-approvals.cjs').Approvals)()
+const approvalScope=new (require('node:async_hooks').AsyncLocalStorage)()
+function confirm(message,detail,{signal=AbortSignal.timeout(120000),token,cloud}={}){
+  const {requestId,generation}=approvalScope.getStore()
+  if(!cloud)token=requestId
+  if(!token||accounts.generation!==generation||accounts.expired())return false
+  return approvals.request({token,generation,signal},key=>{
+    const event=cloud?{token,cloudPreview:{key,message,...cloud}}:
+      {inlineApproval:{key,requestId,message,detail}}
+    win.webContents.send('daylog-delta',event)
+  })
 }
 async function relocate(){
   if(accounts.configured&&accounts.user?.id!=='owner')throw Error('只有首个账户可更换所有账户的存储路径')
@@ -259,7 +268,6 @@ async function saveAttachment(id){
 function reserved(){
   return [process.env.SystemRoot,process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.ProgramData,app.getPath('userData'),accounts.root,app.getAppPath(),path.dirname(process.execPath)]
 }
-const copyApprovals=new (require('./lib/copy-approvals.cjs').CopyApprovals)()
 async function chatCopy(copy,generation,signal,token){
   const dirs=smoke?{desktop:app.getPath('desktop')}:pathsFor.personalFolders(app)
   const values=await require('./lib/tool-router.cjs').locate(copy,dirs,smoke?[]:await request('desktopRoots'))
@@ -276,7 +284,7 @@ async function runUserFlow(arg,generation,quick=false,chat=null){
   if(ownsTransfer)transferring=true
   async function confirmCopy(job){
     if(job.tool.operation!=='copy')throw Error('请重新选择复制工具')
-    const approved=await copyApprovals.ask(chat,job,delta=>win.webContents.send('daylog-delta',delta))
+    const approved=await approvals.ask(chat,job,delta=>win.webContents.send('daylog-delta',delta))
     chat.signal.throwIfAborted()
     if(!approved)return false
     if(transferring)throw Error('已有文件操作正在进行')
@@ -633,10 +641,9 @@ async function handle(action,arg,generation) {
       if(!arg)alerts.dismiss()
       return
     case 'discardEmpty':case 'chatStart':case 'queueList':case 'queuePut':case 'queueDrop':case 'fileChunk':
-    case 'chatDraft':case 'chatDraftRead':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
+    case 'chatDraft':case 'chatDraftRead':case 'chatMove':case 'chatPin':case 'chatFork':case 'chatExclude':case 'chatPreview':
     case 'dailyReminder':case 'panelWidths':case 'chatList':case 'chatRead':case 'chatRename':case 'theme':return request(action,arg)
     case 'rulesPreview':case 'rulesSave':return request(action,arg)
-    case 'decideCopy':return copyApprovals.answer(arg,generation)
     case 'chatSend':return models.run(action,{...arg,
       runStream:(ids,signal)=>toolSession.attachment({id:arg.ids?.[0],queueKey:arg.queueKey},ids,generation,signal),
       runCopy:(copy,signal)=>chatCopy(copy,generation,signal,arg.token)})
@@ -648,7 +655,7 @@ async function handle(action,arg,generation) {
       if(typeof arg!=='string'||arg.length>2048)throw Error('无效链接')
       const link=new URL(arg)
       if(!['https:','http:'].includes(link.protocol)||link.username||link.password)throw Error('仅支持普通网页链接')
-      if(!smoke&&await confirm('在浏览器中打开链接？',link.href))await shell.openExternal(link.href)
+      if(await confirm('在浏览器中打开链接？',link.href)&&!smoke)await shell.openExternal(link.href)
       return
     }
     case 'extraImageSave':case 'extraImageCopy':{
@@ -836,7 +843,7 @@ app.whenReady().then(async()=>{
     }
   })
   for(const event of ['did-start-loading','render-process-gone','destroyed']){
-    win.webContents.on(event,()=>{diskAnalysis.stop();originals.clear();copyApprovals.cancelAll()})
+    win.webContents.on(event,()=>{diskAnalysis.stop();originals.clear();approvals.cancelAll()})
   }
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',(e,url)=>{if(url!==win.webContents.getURL())e.preventDefault()})
@@ -850,7 +857,7 @@ app.whenReady().then(async()=>{
     }
   })
   toolSession=new (require('./lib/tool-session.cjs').ToolSession)(accounts,request,reserved)
-  ipcMain.handle('daylog',async(e,action,arg,generation)=>{
+  ipcMain.handle('daylog',async(e,action,arg,generation,requestId)=>{
     if(e.senderFrame!==win.webContents.mainFrame)throw Error('无效的请求')
     try{
       if(action==='cancelFinger'){fingerRequest?.abort();return {}}
@@ -864,7 +871,14 @@ app.whenReady().then(async()=>{
         chatDrafts.flush()
         await Promise.all([...draftWrites])
       }
-      const operation=accounts.dispatch(action,arg,generation,(a,v)=>handle(a,v,generation),stopWorkspace)
+      // Relocation holds the account change lock while its confirmation is visible.
+      if(action==='decideApproval'){
+        if(generation!==accounts.generation||!accounts.user||accounts.expired())throw Error('确认已过期')
+        approvals.answer(arg,generation)
+        return {}
+      }
+      const operation=accounts.dispatch(action,arg,generation,(a,v)=>
+        approvalScope.run({requestId,generation},()=>handle(a,v,generation)),stopWorkspace)
       if(['chatDraft','queuePut','queueDrop'].includes(action))draftWrites.add(operation)
       const data=await operation.finally(()=>draftWrites.delete(operation))
       if(generation!==undefined&&generation!==accounts.generation)alerts.clear()

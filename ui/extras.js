@@ -44,7 +44,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('dragover',e=>e.preventDefault())
 document.addEventListener('drop',e=>{
   e.preventDefault()
-  if(view==='chat'&&!modal.open){chatDrop.consume(e.dataTransfer).catch(fail);return}
+  if(view==='chat'&&!modal.open){chatDrop.drop(e).catch(fail);return}
   if(!modal.open&&!sessionInfo?.locked&&state&&!moving&&!switching&&e.dataTransfer.files.length)noteEditor()
   addFiles(e.dataTransfer.files)
 })
