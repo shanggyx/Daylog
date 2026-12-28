@@ -1,6 +1,6 @@
 # 拾光 Daylog
 
-Windows x64 本地个人工作台，版本 0.8.50。首次启动请先创建本机账户。记住密码后，正常关闭再打开可直接进入主界面。
+Windows x64 本地个人工作台，版本 0.8.52。首次启动请先创建本机账户。记住密码后，正常关闭再打开可直接进入主界面。
 
 [下载 Windows 版本](https://github.com/shanggyx/Daylog/releases/latest) · [历史版本](https://github.com/shanggyx/Daylog/releases)
 
@@ -31,9 +31,9 @@ Windows x64 本地个人工作台，版本 0.8.50。首次启动请先创建本�
 
 ## 安装与启动
 
-**首次安装或删除程序后重装**请从 [最新发布](https://github.com/shanggyx/Daylog/releases/latest) 下载 `Daylog-Setup-0.8.50-x64.exe`。它包含 Electron 运行环境、依赖和本版全部应用代码，无需安装旧版。免安装使用 `portable-x64.zip`，请完整解压。`Daylog-App` 仅供已有客户端更新，其内容是本版应用代码，复用本机匹配的运行环境，无须逐版打补丁。安装程序不包含个人数据，删除工作区后重装无法恢复已删除的数据。
+**首次安装或删除程序后重装**请从 [最新发布](https://github.com/shanggyx/Daylog/releases/latest) 下载 `Daylog-Setup-0.8.52-x64.exe`。它包含 Electron 运行环境、依赖和本版全部应用代码，无需安装旧版。免安装使用 `portable-x64.zip`，请完整解压。`Daylog-App` 仅供已有客户端更新，其内容是本版应用代码，复用本机匹配的运行环境，无须逐版打补丁。安装程序不包含个人数据，删除工作区后重装无法恢复已删除的数据。
 
-- 下载并双击 `Daylog-Setup-0.8.50-x64.exe`，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Daylog`。也可以另选新的或空的目录。安装位置与存储设置相互独立。
+- 下载并双击 `Daylog-Setup-0.8.52-x64.exe`，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\Daylog`。也可以另选新的或空的目录。安装位置与存储设置相互独立。
 - 无需安装开发环境即可启动。首次使用可离线记笔记、浏览历史、使用本地工具。AI 对话需自行配置模型，未连接任何应用时不会读取个人历史。
 - 连接 Chrome 或 Edge 时请核对配置和路径，也可手动选择浏览器的 `History` 文件。VS Code 数据源已停用，旧副本保留在原加密库中，不再加载、同步或参与总结。
 - Git 与 T3 Code 是可选组件。自定义安装位置可在 Windows 用户环境变量中将 `DAYLOG_GIT_EXE` 设为 git.exe 绝对路径，将 `DAYLOG_T3_DIR` 设为 T3 Code 的安装目录，完全退出拾光再重开。

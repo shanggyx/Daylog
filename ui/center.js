@@ -160,10 +160,12 @@ function composerOptions(){
     '<div class="risk-copy">'+(api?'仅发送本次任务文字。':'执行成员按 T3 权限运行，可能修改文件或调用外部服务。只提交可信任务。')+'<span id="reviewNotice" '+(extraReview&&jobReview?'':'hidden')+'> 任务和执行结果将发给选定的复核模型。</span></div>'+
     '<div class="flex submit-line">'+btn('voice',icon('mic')+'语音输入','outline','task')+grow+(auto?btn('jobPreview',icon('scan-eye')+'预览路由','outline'):'')+btn('jobSubmit',icon('send')+'提交任务','primary')+'</div>'
 }
-function centerView(){
+function centerHeading(){
   const online=workspace.installed&&workspace.router
-  return heading('任务中心',btn('extraBrowse',icon('folder-open')+'预览文件','outline')+btn('extraGoal',icon('target')+'持续目标','outline')+'<span class="bridge '+(online?'ready':'')+'">'+(online?'T3 路由已配置':workspace.installed?'未启用 T3 路由':'未检测到 T3')+'</span>'+btn('modelSettings',icon('settings-2')+'模型设置','outline'))+
-  '<div id="goals">'+goalRows()+'</div><section class="card task-form"><div class="flex"><h2>新任务</h2>'+grow+'<button type="button" id="textConsult" class="outline" title="只发送选定文字，可手选执行器">单次问答</button><span class="sub" id="jobChars">'+jobDraft.length+' / 6000</span></div>'+
+  return heading('任务中心',btn('extraBrowse',icon('folder-open')+'预览文件','outline')+btn('extraGoal',icon('target')+'持续目标','outline')+'<span class="bridge '+(online?'ready':'')+'">'+(online?'T3 路由已配置':workspace.installed?'未启用 T3 路由':'未检测到 T3')+'</span>'+btn('modelSettings',icon('settings-2')+'模型设置','outline'))
+}
+function centerView(){
+  return centerHeading()+'<div id="goals">'+goalRows()+'</div><section class="card task-form"><div class="flex"><h2>新任务</h2>'+grow+'<button type="button" id="textConsult" class="outline" title="只发送选定文字，可手选执行器">单次问答</button><span class="sub" id="jobChars">'+jobDraft.length+' / 6000</span></div>'+
   '<textarea id="jobText" maxlength="6000" placeholder="输入要委派的任务，例如「打开应用 OBS」「打开环境变量」或「打开飞书和豆包」">'+esc(jobDraft)+'</textarea>'+shortcuts()+'<div id="routeOptions">'+routeOptions()+'</div></section>'+
   '<div class="section flex"><h2>委派记录</h2><span class="count" id="jobTotal"></span>'+grow+btn('jobRefresh',icon('refresh-cw')+'刷新','link')+'</div><section id="jobList"></section>'
 }
@@ -225,9 +227,39 @@ function centerMount(){
     },350)
   }
 }
+// Keep Chromium's live editor, including IME composition, undo and selection.
+function refreshTaskEditor(){
+  const field=$('#jobText')
+  if(!field||document.activeElement!==field||(!composingTask(field)&&field.value!==jobDraft))return false
+  main.querySelector('.wrap > .bar').outerHTML=centerHeading()
+  $('#goals').innerHTML=goalRows()
+  updateShortcuts()
+  if(!composingTask(field))$('#routeOptions').innerHTML=routeOptions()
+  return true
+}
+const composingFields=new WeakSet()
+function composingTask(field=$('#jobText')){
+  return composingFields.has(field)
+}
 function paintOptions(){
+  if(composingTask())return
   $('#routeOptions').innerHTML=routeOptions();draw()
 }
+function commitTaskInput(field){
+  const hadPrompt=!!approval||!!intentNotice
+  clearSuggestion()
+  jobDraft=field.value
+  $('#jobChars').textContent=jobDraft.length+' / 6000'
+  if(!voiceSession&&(hadPrompt||['auto','desktop'].includes(jobRoute)))paintOptions()
+}
+document.addEventListener('compositionstart',e=>{
+  if(e.target.id==='jobText')composingFields.add(e.target)
+})
+function finishTaskComposition(e){
+  if(composingFields.delete(e.target)&&e.target===$('#jobText'))commitTaskInput(e.target)
+}
+document.addEventListener('compositionend',finishTaskComposition)
+document.addEventListener('blur',finishTaskComposition,true)
 document.addEventListener('input',e=>{
   if(e.target.matches('.program-filter')){
     const box=e.target.closest('.program-list'),q=e.target.value.trim().toLowerCase()
@@ -242,10 +274,8 @@ document.addEventListener('input',e=>{
     box.querySelector('.program-count').textContent=(q?count+' / ':'')+total+' 项'
   }
   if(e.target.id==='jobText'){
-    const hadPrompt=!!approval||!!intentNotice
-    clearSuggestion()
-    jobDraft=e.target.value;$('#jobChars').textContent=jobDraft.length+' / 6000'
-    if(!voiceSession&&(hadPrompt||['auto','desktop'].includes(jobRoute)))paintOptions()
+    if(e.isComposing||composingTask(e.target))return
+    commitTaskInput(e.target)
   }
   if(e.target.id==='jobModel')jobModel=e.target.value
 })
@@ -293,7 +323,8 @@ async function centerAction(a,v){
       const preset={folder:'查找文件夹 ',pick:'打开几个文件'}
       field.value=preset[v]||'打开'+appCatalog[v][0]
       field.dispatchEvent(new Event('input',{bubbles:true}))
-      field.focus()
+      field.focus({preventScroll:true})
+      field.setSelectionRange(field.value.length,field.value.length)
       if(v==='folder')return
       return centerAction('jobSubmit')
     }

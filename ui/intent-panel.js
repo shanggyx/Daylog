@@ -89,7 +89,7 @@ function approvalPanel(){
     '</div><div class="permit-custom"><input id="approveNote" autocomplete="off" maxlength="600" placeholder="其他要求，补入草稿后重新核对" aria-label="自定义回答，不会直接执行">'+btn('jobClarify','补入草稿','outline')+'</div></section>'
 }
 async function sendTask(action){
-  if(identifying||submitting||savingIntent||voiceSession||view!=='center')return
+  if(identifying||submitting||savingIntent||voiceSession||view!=='center'||composingTask())return
   const text=$('#jobText').value
   if(!text.trim())return notify('请先输入任务')
   const approvalAction=['jobApprove','jobSafePreview'].includes(action)
@@ -166,7 +166,7 @@ document.addEventListener('keydown',e=>{
     if(!e.repeat)centerAction('jobClarify').catch(fail)
     return
   }
-  if(e.target.id!=='jobText'||e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===229)return
+  if(e.target.id!=='jobText'||e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===229||composingTask(e.target))return
   e.preventDefault()
   if(e.repeat||approval||modal.open||switching||moving||restoring||saving)return
   sendTask('jobSubmit').catch(fail)

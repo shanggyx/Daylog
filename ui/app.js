@@ -274,13 +274,15 @@ async function render(focus=false,scroll,keepComposer=false){
   const search=main.querySelector('#query:focus')
   sidebar()
   main.classList.toggle('chat-mode',view==='chat')
-  const preserve=keepComposer&&view==='chat'&&refreshConversation()
+  const enteringCenter=view==='center'&&!$('#jobText')
+  const preserve=view==='center'?refreshTaskEditor():keepComposer&&view==='chat'&&refreshConversation()
   if(!preserve)main.innerHTML='<div class="wrap">'+({home,center:centerView,chat:chatView,settings:settingsView,releases:releaseView,history:historyView,tools:toolkit,plugins:pluginView})[view]()+'</div>'
   if(document.body.classList.contains('preview-only'))for(const row of main.querySelectorAll('.line'))row.disabled=true
   draw()
   updateChatBadge()
   if(view==='chat'){mountChat(preserve);seeChat()}
   centerMount()
+  if(enteringCenter&&!modal.open)$('#jobText').focus({preventScroll:true})
   refreshWarning().catch(fail)
   if(scroll!==undefined)main.scrollTop=scroll
   scheduleLiveView()

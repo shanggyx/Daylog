@@ -1307,8 +1307,9 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
     await click('selectThread',originalChat)
     await until('workspace.turns.length===4')
     await request('chatDelete',{id:queuedThread})
-    await click('nav','center')
-    await until('document.querySelector("#jobText")')
+    const checks=await exerciseKeyboard({wc,js,click,until})
+    for(const [name,passed] of Object.entries(checks))assert.equal(passed,true,name)
+    await js('$("#jobText").value="";$("#jobText").dispatchEvent(new Event("input",{bubbles:true}));$("#jobText").blur()')
     await js('document.querySelector("#toast").textContent=""')
     await capture('center')
     await click('extraGoal')
@@ -1859,4 +1860,41 @@ module.exports=async({win,app,auto,request,accounts,checkExpiry,setScanner})=>{
   assert.equal(auto.list().length,0)
   console.log('Desktop smoke passed')
   app.exit(0)
+}
+
+async function exerciseKeyboard({wc,js,click,until}){
+  const results={}
+  await click('nav','center')
+  await until('$("#jobText")')
+  results.entryFocus=await js('document.activeElement===$("#jobText")')
+  wc.debugger.attach('1.3')
+  try{
+    const cdp=(method,args)=>wc.debugger.sendCommand(method,args)
+    await cdp('Emulation.setFocusEmulationEnabled',{enabled:true})
+    const pos=await js('(()=>{const r=$("[data-do=jobExample][data-val=folder]").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()')
+    for(const type of ['mousePressed','mouseReleased'])await cdp('Input.dispatchMouseEvent',{type,...pos,button:'left',clickCount:1})
+    const value=()=>js('$("#jobText").value')
+    const focused=()=>js('document.activeElement===$("#jobText")')
+    const key=async(key,code,windowsVirtualKeyCode,isKeypad=false)=>{
+      for(const type of ['rawKeyDown','char','keyUp'])await cdp('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode,isKeypad,...(type==='char'?{text:key}:{})})
+    }
+    const preset='查找文件夹 '
+    results.shortcut=await focused()&&await value()===preset
+    await key('a','KeyA',65)
+    await key('1','Digit1',49)
+    results.mainFirst=await value()===preset+'a1'
+    await key('2','Numpad2',98,true)
+    results.numpad=await value()===preset+'a12'
+    await key('b','KeyB',66)
+    results.mainAgain=await value()===preset+'a12b'
+    await js('window.originalRoute=$("#routeOptions").firstElementChild')
+    for(const text of ['z','zh','zhong'])await cdp('Input.imeSetComposition',{text,selectionStart:text.length,selectionEnd:text.length})
+    results.compositionStable=await js('originalRoute.isConnected && jobDraft.endsWith("a12b")')
+    await cdp('Input.insertText',{text:'中'})
+    results.committed=await js('jobDraft===$("#jobText").value && jobDraft.endsWith("a12b中") && $("#jobChars").textContent===jobDraft.length+" / 6000"')
+    results.noPrematureEnter=await js('(()=>{const input=$("#jobText"),original=sendTask;let sent=false;sendTask=async()=>{sent=true};try{input.dispatchEvent(new CompositionEvent("compositionstart",{bubbles:true}));input.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));input.dispatchEvent(new CompositionEvent("compositionend",{bubbles:true}));return !sent}finally{sendTask=original}})()')
+    await js('$("#jobText").setSelectionRange(6,8);render()')
+    results.focusAfterRefresh=await js('document.activeElement===$("#jobText") && $("#jobText").selectionStart===6 && $("#jobText").selectionEnd===8')
+    return results
+  }finally{wc.debugger.detach()}
 }
