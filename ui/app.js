@@ -306,6 +306,7 @@ function startupDialog(items){
 async function act(a,v){
   if(a==='library')return library.open()
   if(a==='dailyReminder')return DailyReminder.open()
+  if(a==='dailyIgnore')return DailyReminder.ignore()
   if(a==='localRecap')return localReview.open({},view==='chat'?'chat':'')
   if(a==='localShelf'||a==='localRemove')return FileShelf.open({mode:a==='localRemove'?'trash':'type'})
   if(a.startsWith('extra')){

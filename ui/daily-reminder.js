@@ -44,37 +44,63 @@
  }
  const logic={due,change,suggest,day}
  if(typeof module!=='undefined'){module.exports=logic;return}
- let handle,owner
+ let handle,owner,shown,ignoring=false
+ const currentAccount=()=>owner!=null&&!sessionInfo?.locked&&owner===sessionInfo?.generation
  function refresh(){
   clearTimeout(handle)
   const badge=document.getElementById('dailyBadge')
-  if(!badge||owner==null)return
-  const item=sessionInfo&&!sessionInfo.locked&&owner===sessionInfo.generation?state?.dailyReminder:null
+  if(!badge)return
+  const ready=currentAccount(),item=ready?state?.dailyReminder:null
   const now=new Date(),active=due(item,now)
-  badge.hidden=!item
+  badge.disabled=!ready
   badge.classList.toggle('due',active)
   const label=active?'每日提醒已到时间，点击查看':'每日提醒'
   badge.title=label;badge.setAttribute('aria-label',label)
+  // Bind dismissal to the reminder and local date actually shown, even across midnight.
+  shown=active?{...item,action:'dismiss',date:day(now)}:null
+  const banner=document.getElementById('dailyBanner'),message=document.getElementById('dailyMessage')
+  banner.hidden=!active
+  const text=active?item.time+' · '+item.title:''
+  if(message.textContent!==text)message.textContent=text
   if(item)handle=setTimeout(refresh,60050-(+now%60000))
  }
  function bind(){owner=sessionInfo?.generation;refresh()}
+ async function ignore(){
+  if(!shown||ignoring||!currentAccount()||modal.open)return
+  const own=owner,req=shown
+  ignoring=true
+  try{
+   change(state.dailyReminder,req)
+   const saved=await call('dailyReminder',req)
+   if(own===owner&&currentAccount())state.dailyReminder=saved
+  }catch(e){
+   if(own===owner&&currentAccount())fail(e)
+  }finally{
+   ignoring=false
+   refresh()
+  }
+ }
  function open(proposal){
-  if(modal.open||sessionInfo?.locked||owner!==sessionInfo?.generation)return
+  if(modal.open||ignoring||!currentAccount())return
   const previous=state.dailyReminder,at=new Date(),own=owner
   const show=due(previous,at)&&!proposal
   const value=proposal||previous||{time:'18:00',title:'回顾今天的工作'}
   const text=show?'今天的提醒':previous?'编辑每日提醒':'设置每日提醒'
+  const status=!previous?'每日提醒已关闭。':
+   show?previous.time+' · '+previous.title:
+   previous.dismissed===day(at)?'今天已处理，明天再提醒。':'今天将在 '+previous.time+' 提醒。'
   dialog(text,'<section id="dailyForm">'+
+   (!proposal?'<p class="dailyInfo">'+esc(status)+'</p>':'')+
    (proposal&&previous?'<p class="dailyInfo">保存后将替换当前提醒（'+esc(previous.time)+' · '+esc(previous.title)+'）。</p>':'')+
    '<label>每天的时间<input aria-label="每天的时间" type="time" id="dailyTime" required value="'+esc(value.time)+'"></label>'+
    '<label>提醒内容<input id="dailyText" required maxlength="100" placeholder="例如，回顾今天的工作" value="'+esc(value.title)+'"></label>'+
-   '<p class="sub">按本地时间，在本账户登录后通过顶部铃铛提醒。当天错过会在打开时补提醒，不调用模型，不自动发送。</p></section>',
+   '<p class="sub">到点后在顶栏下方显示提醒。当天晚些时候登录也能看到，内容不会发送给模型。</p></section>',
    (previous&&!proposal?'<button class="tiny" id="dailyOff">关闭提醒</button>':'')+grow+
    (show?'<button class="outline" id="dailyDone">今天已处理</button>':'')+
    '<button class="primary" id="dailySave">'+(previous?'保存修改':'开启提醒')+'</button>')
   const form=$('#dailyForm'),time=$('#dailyTime'),title=$('#dailyText')
   let busy=false
-  const current=()=>sessionInfo?.generation===own&&owner===own
+  const current=()=>currentAccount()&&owner===own
   async function apply(action){
    if(busy||!current()||!form.isConnected||!modal.open)return
    busy=true
@@ -104,5 +130,5 @@
  }
  window.addEventListener('focus',refresh)
  document.addEventListener('visibilitychange',refresh)
- root.DailyReminder={...logic,open,bind,refresh}
+ root.DailyReminder={...logic,open,bind,refresh,ignore}
 })(globalThis)

@@ -17,10 +17,14 @@ dialog:has(#recapBox){width:min(760px,94vw);max-height:92vh;padding:20px 24px;ov
 #recapRows small{display:block}
 #recapPages{justify-content:space-between}
 dialog:has(#recapBox) .actions{flex-wrap:wrap}
-#dailyBadge{position:relative;flex:none;width:34px;height:34px;padding:7px;margin:0 4px;color:var(--muted)}
-#dailyBadge[hidden]{display:none}
-#dailyBadge.due{background:var(--tint);color:var(--accent)}
-#dailyBadge.due::after{content:"";position:absolute;top:4px;right:4px;width:7px;height:7px;background:currentColor;border-radius:50%;pointer-events:none}
+#dailyBadge{position:relative;flex:none;width:34px;height:34px;padding:8px}
+#dailyBadge.due::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;background:#ef6736;border:1px solid var(--surface);border-radius:50%;pointer-events:none}
+#dailyBanner{display:flex;flex:none;align-items:center;gap:8px;padding:7px 32px;font-size:13px;background:#fff4e6;color:#9a4a20}
+[data-palette=dark] #dailyBanner{background:#3b2c23;color:#ffbf98}
+:is(.starting,.locked) #dailyBanner{display:none}
+#dailyMessage{flex:1;min-width:0;overflow-wrap:anywhere;user-select:text}
+#dailyBanner button{padding:3px 8px}
+#dailyBanner [data-do=dailyReminder]{font-weight:600}
 dialog:has(#dailyForm){width:min(460px,94vw);overflow:auto;max-height:92vh}
 dialog:has(#dailyForm) .actions{flex-wrap:wrap;gap:8px}
 #dailyForm{display:grid;gap:14px;margin:16px 0 6px}
