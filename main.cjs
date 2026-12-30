@@ -27,6 +27,13 @@ if(smoke){
   const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'daylog-smoke-'))
   app.setPath('userData',temp)
 }
+if(!smoke){
+  try{
+    const dir=require('./lib/user-paths.cjs').profile('Daylog',app.getPath('userData'),'daylog-storage.json')
+    app.setPath('userData',dir)
+    app.setPath('sessionData',dir)
+  }catch{console.error('原 Daylog 配置不可用，请恢复原位置');app.exit(2);return}
+}
 if(!app.hasSingleInstanceLock()&&!app.requestSingleInstanceLock())app.quit()
 else {
 let win,auto,worker,accounts,num=0,transferring=false
